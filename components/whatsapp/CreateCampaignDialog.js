@@ -83,7 +83,7 @@ function counterColor(len) {
   return 'text-emerald-400'
 }
 
-export default function CreateCampaignDialog({ open = true, onClose, onCreated, apiBase, authHeaders, leads = [] }) {
+export default function CreateCampaignDialog({ open = true, onClose, onCreated, apiBase, authHeaders, leads = [], initialCampaign = null }) {
   const [form, setForm] = useState({ name: '', audience: [], phone: '', message: '', delaySeconds: 8 })
   const [phoneError, setPhoneError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -92,6 +92,21 @@ export default function CreateCampaignDialog({ open = true, onClose, onCreated, 
   const [aiFallback, setAiFallback] = useState(false)
 
   const MAX_LEN = 1024
+
+  // Arriving from Lead Finder → pre-fill with that business.
+  useEffect(() => {
+    if (!initialCampaign?.business) return
+    handleSelectLead({
+      id: initialCampaign.id || initialCampaign.business,
+      business: initialCampaign.business,
+      phone: initialCampaign.whatsapp || initialCampaign.phone || '',
+      website: initialCampaign.website || '',
+      rating: initialCampaign.rating || 0,
+      category: initialCampaign.category || '',
+      city: initialCampaign.city || '',
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialCampaign])
   const quality = useMemo(() => scoreMessage(form.message), [form.message])
 
   // STEP 4: selecting a lead auto-fills Campaign Name -> Phone -> Website ->
@@ -137,15 +152,24 @@ export default function CreateCampaignDialog({ open = true, onClose, onCreated, 
   }
 
   async function handleGenerateAiMessage() {
+    if (!selectedLead) {
+      toast.error('Pick a lead first so the message can be personalised.')
+      return
+    }
     setAiGenerating(true)
     setAiFallback(false)
-    // Uses existing Gemini integration if available.
-    // If AI generation fails, keep the current message.
     try {
-      // The current app does not expose a client-safe generation route. Keep the
-      // draft intact until that existing integration is available to this view.
-      await new Promise((resolve) => setTimeout(resolve, 350))
-      setAiFallback(true)
+      const res = await fetch(`${apiBase || '/api'}/outreach/generate`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders?.() || { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          business: { id: selectedLead.id, name: selectedLead.business, category: selectedLead.category, city: selectedLead.city, website: selectedLead.website, rating: selectedLead.rating },
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data?.whatsapp) throw new Error(data?.error || 'No message returned')
+      setForm((f) => ({ ...f, message: data.whatsapp }))
     } catch (error) {
       console.error('[WhatsApp] AI message unavailable:', error)
       setAiFallback(true)
@@ -160,10 +184,10 @@ export default function CreateCampaignDialog({ open = true, onClose, onCreated, 
         if (form.phone) window.open(`tel:${form.phone}`, '_self')
         break
       case 'maps':
-        window.open(`https://www.google.com/maps/search/${encodeURIComponent(DEMO_VALUES.business)}`, '_blank')
+        window.open(`https://www.google.com/maps/search/${encodeURIComponent(`${selectedLead?.business || ''} ${selectedLead?.city || ''}`.trim() || DEMO_VALUES.business)}`, '_blank')
         break
       case 'website':
-        window.open('https://', '_blank')
+        if (selectedLead?.website) window.open(selectedLead.website, '_blank')
         break
       case 'copy':
         navigator.clipboard?.writeText(fillTemplate(form.message, selectedLead))
@@ -181,24 +205,10 @@ export default function CreateCampaignDialog({ open = true, onClose, onCreated, 
     if (!form.name.trim()) return
     setSubmitting(true)
     try {
-      let whatsappConnected = true
-      try {
-        const res = await fetch(`${apiBase || '/api'}/whatsapp/stats`, { headers: authHeaders?.() })
-        const data = await res.json()
-        whatsappConnected = !!data?.connected
-      } catch {
-        whatsappConnected = false
-      }
-
-      if (!navigator.onLine || !whatsappConnected) {
-        if (!navigator.onLine) toast.warning('No internet. Opening WhatsApp draft.')
-        openWhatsAppFallback()
-        setSubmitting(false)
-        return
-      }
-
+      // 1) Always save the campaign so it shows up in the list.
       const res = await fetch(`${apiBase || '/api'}/campaign/create`, {
         method: 'POST',
+        credentials: 'same-origin',
         headers: authHeaders?.() || { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: form.name,
@@ -209,11 +219,22 @@ export default function CreateCampaignDialog({ open = true, onClose, onCreated, 
         }),
       })
       const data = await res.json()
+      if (!res.ok) throw new Error(data?.error || 'Could not save campaign')
       if (data?.campaign) onCreated?.(data.campaign)
+
+      // 2) Without the WhatsApp Business API configured, open a ready-to-send
+      //    WhatsApp draft so the message can still go out right now.
+      if (data?.campaign?.status === 'draft' && form.phone) {
+        toast.success('Campaign saved — opening WhatsApp to send.')
+        openWhatsAppFallback()
+      } else {
+        toast.success('Campaign saved')
+      }
       onClose?.()
     } catch (e) {
       console.error('Failed to send campaign', e)
-      openWhatsAppFallback()
+      toast.error(e.message || 'Could not save campaign')
+      if (form.phone) openWhatsAppFallback()
     } finally {
       setSubmitting(false)
     }
@@ -338,7 +359,7 @@ export default function CreateCampaignDialog({ open = true, onClose, onCreated, 
               </div>
               <div className="h-1.5 rounded-full bg-white/5 overflow-hidden mb-3">
                 <motion.div
-                  className="h-full bg-gradient-to-r from-violet-500 to-blue-500"
+                  className="h-full bg-primary"
                   animate={{ width: `${quality.score}%` }}
                   transition={{ duration: 0.4 }}
                 />
@@ -360,7 +381,7 @@ export default function CreateCampaignDialog({ open = true, onClose, onCreated, 
               <div className="relative mx-auto w-full max-w-[240px] rounded-[2rem] border border-white/10 bg-gradient-to-b from-white/5 to-transparent p-3">
                 <div className="rounded-2xl bg-[#0b141a] overflow-hidden">
                   <div className="bg-[#1f2c34] px-3 py-2 flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full bg-gradient-to-br from-violet-500 to-blue-500 flex items-center justify-center text-white text-[10px] font-medium">
+                    <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-[10px] font-medium">
                       {(selectedLead?.owner || DEMO_VALUES.name).charAt(0)}
                     </div>
                     <div>
@@ -404,14 +425,14 @@ export default function CreateCampaignDialog({ open = true, onClose, onCreated, 
           {/* 10. Manual WhatsApp Button */}
           <Button
             onClick={openWhatsAppFallback}
-            className="bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-400 hover:to-green-400 text-white rounded-xl"
+            className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl"
           >
             <MessageCircle className="w-4 h-4 mr-2" /> Open WhatsApp
           </Button>
           <Button
             disabled={submitting}
             onClick={handleSendCampaign}
-            className="bg-gradient-to-r from-violet-500 to-blue-500 hover:from-violet-400 hover:to-blue-400 text-white rounded-xl"
+            className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl"
           >
             <Send className="w-4 h-4 mr-2" /> {submitting ? 'Sending…' : 'Send Campaign'}
           </Button>

@@ -50,15 +50,15 @@ export default function StatsCards({ stats, trends = {} }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.05, duration: 0.4 }}
             className="relative rounded-2xl p-[1px] overflow-hidden"
-            style={{ background: `linear-gradient(135deg, ${def.from}, ${def.to}, transparent)` }}
+            style={{ background: 'hsl(var(--border))' }}
           >
-            <div className="rounded-2xl bg-[#0f0b1a]/90 backdrop-blur-xl p-4 h-full">
+            <div className="rounded-2xl bg-card p-4 h-full">
               <div className="flex items-start justify-between">
                 <div
                   className="h-9 w-9 rounded-xl flex items-center justify-center"
-                  style={{ background: `linear-gradient(135deg, ${def.from}33, ${def.to}33)` }}
+                  style={{ background: 'hsl(var(--muted))' }}
                 >
-                  <Icon className="h-4 w-4" style={{ color: def.from }} />
+                  <Icon className="h-4 w-4 text-muted-foreground" />
                 </div>
 
                 {typeof trend === 'number' && (

@@ -7,6 +7,7 @@
  * live character count.
  */
 
+import { authHeaders } from "@/lib/api";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -41,11 +42,12 @@ export default function EmailTab({ data, onChange, onRegenerate, isRegenerating,
     try {
       const res = await fetch("/api/outreach/send-email", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders(),
+        credentials: "same-origin",
         body: JSON.stringify({
           to,
           subject: data?.emailSubject,
-          body: data?.emailBody,
+          text: data?.emailBody,
         }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error);

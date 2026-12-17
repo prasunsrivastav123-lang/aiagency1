@@ -18,7 +18,12 @@ import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { buildTimeline, deriveOpportunityTags, estimateDealValue, formatINR, priorityFromScore } from '@/lib/crm-utils'
 
-export default function LeadDetailSheet({ lead, open, onOpenChange, onUpdated }) {
+const STAGE_OPTIONS = [
+  ['new', 'New'], ['contacted', 'Contacted'], ['demo', 'Demo sent'],
+  ['negotiation', 'Negotiation'], ['won', 'Won'], ['lost', 'Lost'],
+]
+
+export default function LeadDetailSheet({ lead, open, onOpenChange, onUpdated, onDeleted }) {
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
   const [followUp, setFollowUp] = useState('')
@@ -53,7 +58,7 @@ export default function LeadDetailSheet({ lead, open, onOpenChange, onUpdated })
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full sm:max-w-md overflow-y-auto bg-[#0f0b1a]/95 backdrop-blur-2xl border-white/10">
+      <SheetContent className="w-full sm:max-w-md overflow-y-auto bg-background border-border">
         <SheetHeader>
 
   <SheetTitle className="flex items-center gap-2">
@@ -88,6 +93,25 @@ export default function LeadDetailSheet({ lead, open, onOpenChange, onUpdated })
             {dealValue != null && (
               <Badge className="bg-amber-500/15 text-amber-300 border-0">Est. {formatINR(dealValue)}</Badge>
             )}
+          </div>
+
+          {/* Stage — works on phones where drag & drop doesn't */}
+          <div>
+            <h4 className="text-sm font-semibold mb-2">Pipeline stage</h4>
+            <div className="grid grid-cols-3 gap-1.5">
+              {STAGE_OPTIONS.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => saveField({ stage: key })}
+                  className={`rounded-lg border px-2 py-1.5 text-xs transition ${
+                    (lead.stage || 'new') === key ? 'border-primary bg-primary/15 text-foreground' : 'border-border text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {lead.score?.summary && (
@@ -166,6 +190,22 @@ export default function LeadDetailSheet({ lead, open, onOpenChange, onUpdated })
               className="min-h-[100px] bg-white/5 border-white/10"
             />
           </div>
+
+          <button
+            type="button"
+            onClick={async () => {
+              if (!window.confirm(`Remove ${b.name} from your pipeline? This can't be undone.`)) return
+              try {
+                await api(`/leads/${lead.id}`, { method: 'DELETE' })
+                onDeleted?.(lead)
+                onOpenChange?.(false)
+                toast.success('Lead removed')
+              } catch (e) { toast.error(e.message) }
+            }}
+            className="w-full rounded-lg border border-red-500/30 py-2 text-xs text-red-300 hover:bg-red-500/10"
+          >
+            Remove lead
+          </button>
         </div>
       </SheetContent>
     </Sheet>

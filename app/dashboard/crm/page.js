@@ -167,10 +167,10 @@ export default function CRM() {
     <div className="space-y-8 pb-24 md:pb-8">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-white to-violet-300 bg-clip-text text-transparent">
-            CRM Pipeline
+          <h1 className="page-title">
+            Pipeline
           </h1>
-          <p className="text-muted-foreground mt-2">Drag leads through your sales pipeline.</p>
+          <p className="text-muted-foreground mt-2">Drag a lead to a new column, or open it to change its stage.</p>
         </div>
       </div>
 
@@ -259,13 +259,18 @@ export default function CRM() {
         lead={activeLead}
         open={sheetOpen}
         onOpenChange={setSheetOpen}
-        onUpdated={handleUpdatedLead}
+        onUpdated={(u) => {
+          handleUpdatedLead(u)
+          setActiveLead(u)
+          if (u.stage && u.stage !== activeLead?.stage) pushEvent('moved', `Moved ${u.business?.name} to ${u.stage}`)
+        }}
+        onDeleted={(l) => setLeads((ls) => ls.filter((x) => x.id !== l.id))}
       />
 
       {/* Mobile floating add button */}
       <motion.button
         whileTap={{ scale: 0.92 }}
-        className="md:hidden fixed bottom-6 right-6 h-14 w-14 rounded-full bg-gradient-to-br from-violet-500 to-blue-500 shadow-[0_8px_30px_rgba(124,58,237,0.5)] flex items-center justify-center z-20"
+        className="md:hidden fixed bottom-24 right-5 h-14 w-14 rounded-full bg-primary shadow-[0_8px_30px_rgba(124,58,237,0.5)] flex items-center justify-center z-20"
         onClick={() => toast.info('Use lead search to save a new lead')}
       >
         <Plus className="h-6 w-6 text-white" />

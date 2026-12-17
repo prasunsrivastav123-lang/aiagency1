@@ -4,376 +4,188 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
-  Bot,
-  LayoutDashboard,
-  Search,
-  Kanban,
-  Rocket,
-  Settings,
-  LogOut,
-  Sparkles,
-  MessageSquare,
-  MessageCircle,
-  Phone,
-  BarChart3,
-  FileText
+  LayoutDashboard, Search, Kanban, MessageSquare, MessageCircle, Megaphone,
+  Phone, Globe, FileText, BarChart3, Settings, LogOut, Menu, Loader2,
 } from 'lucide-react'
-import { getUser, getToken, clearAuth } from '@/lib/api'
-import { Button } from '@/components/ui/button'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Badge } from '@/components/ui/badge'
-import { Menu } from "lucide-react"
+import { getUser, getToken, refreshSession, logout } from '@/lib/api'
+import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import NotificationCenter from '@/components/dashboard/NotificationCenter'
+import { Logo } from '@/components/shared/Logo'
 
-
-import {
-  Sheet,
-  SheetContent,
-  SheetTrigger,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-} from "@/components/ui/sheet"
-
-const NAV = [
+const GROUPS = [
   {
-    href: "/dashboard",
-    label: "Overview",
-    icon: LayoutDashboard,
+    label: 'Find',
+    items: [
+      { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+      { href: '/dashboard/leads', label: 'Lead Finder', icon: Search },
+      { href: '/dashboard/crm', label: 'Pipeline', icon: Kanban },
+    ],
   },
-
   {
-    href: "/dashboard/leads",
-    label: "Lead Finder",
-    icon: Search,
-    hot: true,
+    label: 'Reach out',
+    items: [
+      { href: '/dashboard/outreach', label: 'Outreach', icon: MessageSquare },
+      { href: '/dashboard/whatsapp', label: 'WhatsApp', icon: MessageCircle },
+      { href: '/dashboard/campaigns', label: 'Campaigns', icon: Megaphone },
+      { href: '/dashboard/calling', label: 'Calling', icon: Phone },
+    ],
   },
-
   {
-    href: "/dashboard/crm",
-    label: "CRM Pipeline",
-    icon: Kanban,
+    label: 'Deliver',
+    items: [
+      { href: '/dashboard/deployments', label: 'Demo sites', icon: Globe },
+      { href: '/dashboard/proposals', label: 'Proposals', icon: FileText },
+      { href: '/dashboard/analytics', label: 'Analytics', icon: BarChart3 },
+    ],
   },
+]
 
-  {
-    href: "/dashboard/outreach",
-    label: "AI Outreach",
-    icon: MessageSquare,
-  },
+const BOTTOM = [
+  { href: '/dashboard', label: 'Home', icon: LayoutDashboard },
+  { href: '/dashboard/leads', label: 'Find', icon: Search },
+  { href: '/dashboard/crm', label: 'Pipeline', icon: Kanban },
+  { href: '/dashboard/whatsapp', label: 'WhatsApp', icon: MessageCircle },
+]
 
-  {
-    href: "/dashboard/whatsapp",
-    label: "WhatsApp",
-    icon: MessageCircle,
-  },
+function isActive(pathname, href) {
+  return href === '/dashboard' ? pathname === '/dashboard' : pathname.startsWith(href)
+}
 
-  {
-    href: "/dashboard/campaigns",
-    label: "Campaigns",
-    icon: BarChart3,
-  },
+function Nav({ pathname, onNavigate }) {
+  return (
+    <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
+      {GROUPS.map((g) => (
+        <div key={g.label}>
+          <p className="px-3 pb-1.5 text-xs text-muted-foreground/70">{g.label}</p>
+          <ul className="space-y-0.5">
+            {g.items.map(({ href, label, icon: Icon }) => {
+              const active = isActive(pathname, href)
+              return (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    onClick={onNavigate}
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
+                      active ? 'bg-sidebar-accent text-foreground' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-foreground'
+                    }`}
+                  >
+                    {active && <span className="absolute -left-3 top-1.5 bottom-1.5 w-1 rounded-r bg-primary" />}
+                    <Icon className={`h-4 w-4 ${active ? 'text-primary' : ''}`} />
+                    {label}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  )
+}
 
-  {
-    href: "/dashboard/calling",
-    label: "Calling",
-    icon: Phone,
-  },
-
-  {
-    href: "/dashboard/deployments",
-    label: "Deployments",
-    icon: Rocket,
-  },
-
-  {
-    href: "/dashboard/proposals",
-    label: "Proposals",
-    icon: FileText,
-  },
-
-  {
-    href: "/dashboard/analytics",
-    label: "Analytics",
-    icon: BarChart3,
-  },
-
-  {
-    href: "/dashboard/settings",
-    label: "Settings",
-    icon: Settings,
-  },
-];
+function UserRow({ user }) {
+  const initials = (user.name || 'U').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
+  return (
+    <div className="flex items-center gap-3 border-t px-4 py-4">
+      {user.picture ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={user.picture} alt="" className="h-9 w-9 rounded-full" referrerPolicy="no-referrer" />
+      ) : (
+        <span className="grid h-9 w-9 place-items-center rounded-full bg-primary/15 text-xs font-semibold text-primary">{initials}</span>
+      )}
+      <Link href="/dashboard/settings" className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{user.name}</p>
+        <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+      </Link>
+      <button onClick={logout} aria-label="Log out" title="Log out" className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
+        <LogOut className="h-4 w-4" />
+      </button>
+    </div>
+  )
+}
 
 export default function DashboardLayout({ children }) {
   const pathname = usePathname()
   const router = useRouter()
   const [user, setUser] = useState(null)
-const [mobileOpen, setMobileOpen] = useState(false)
-useEffect(() => {
-  const token = getToken();
-  const u = getUser();
+  const [mobileOpen, setMobileOpen] = useState(false)
 
-  if (!token || !u) {
-    clearAuth();
-    router.replace("/login");
-    return;
-  }
+  useEffect(() => {
+    const cached = getToken() && getUser()
+    if (cached) setUser(cached)
+    // Always confirm with the server (and pick up the cookie session if
+    // localStorage was cleared). No session → back to login.
+    refreshSession().then((u) => {
+      if (u) setUser(u)
+      else router.replace(`/login?next=${encodeURIComponent(pathname)}`)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
-  setUser(u);
-}, [router]);
-
- function logout() {
-  setMobileOpen(false);
-  clearAuth();
-  router.replace("/login");
-}
-useEffect(() => {
-  setMobileOpen(false);
-}, [pathname]);
+  useEffect(() => { setMobileOpen(false) }, [pathname])
 
   if (!user) {
-  return (
-    <div className="flex h-screen items-center justify-center">
-      Loading...
-    </div>
-  );
-}
+    return (
+      <div className="grid h-screen place-items-center">
+        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Loading" />
+      </div>
+    )
+  }
+
+  const current = GROUPS.flatMap((g) => g.items).find((i) => isActive(pathname, i.href))
 
   return (
-    <div className="min-h-screen flex bg-background">
-      {/* Sidebar */}
-      <aside className="hidden md:flex w-64 border-r bg-sidebar shrink-0 flex-col">
-        <div className="h-16 flex items-center gap-2 px-5 border-b">
-          <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-violet-500 to-blue-500 grid place-items-center">
-            <Bot className="h-4 w-4 text-white" />
-          </div>
-          <span className="font-bold tracking-tight">AgencyOS AI</span>
-        </div>
-        <nav className="flex-1 p-3 space-y-1">
-          {NAV.map(item => {
-            const active = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href))
-            const Icon = item.icon
-            return (
-             <Link
-  key={item.href}
-  href={item.href}
-  onClick={() => setMobileOpen(false)}
-  className={`flex items-center gap-3 rounded-xl px-4 py-3 transition ${
-    active
-      ? "bg-violet-500/10 text-violet-400"
-      : "hover:bg-muted"
-  }`}
->
-                <Icon className="h-4 w-4" />
-                <span>{item.label}</span>
-                {item.hot && <Badge className="ml-auto text-[10px] px-1.5 py-0 h-4 bg-gradient-to-r from-violet-500 to-blue-500 border-0">AI</Badge>}
-              </Link>
-            )
-          })}
-        </nav>
-        <div className="p-3 border-t">
-          <div className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-sidebar-accent/50">
-            <Avatar className="h-8 w-8">
-              <AvatarFallback className="bg-gradient-to-br from-violet-500 to-blue-500 text-white text-xs">{(user.name || 'U').slice(0, 2).toUpperCase()}</AvatarFallback>
-            </Avatar>
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium truncate">{user.name}</div>
-              <div className="text-xs text-muted-foreground truncate">{user.email}</div>
-            </div>
-            <Button variant="ghost" size="icon" onClick={logout} className="h-8 w-8"><LogOut className="h-4 w-4" /></Button>
-          </div>
-        </div>
+    <div className="flex min-h-screen bg-background">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
+        <Link href="/dashboard" className="flex h-16 items-center border-b px-5"><Logo /></Link>
+        <Nav pathname={pathname} />
+        <UserRow user={user} />
       </aside>
 
-      {/* Main */}
-      {/* Main */}
-<div className="flex-1 min-w-0 flex flex-col pb-20 md:pb-0">
-        <header className="h-16 border-b bg-background/60 backdrop-blur sticky top-0 z-40 flex items-center justify-between px-6">
-          <div className="flex items-center gap-3">
-
-{/* Mobile menu */}
-<div className="md:hidden">
-
-<Sheet
-  open={mobileOpen}
-  onOpenChange={setMobileOpen}
->
-
-<SheetTrigger asChild>
-
-<Button
-variant="ghost"
-size="icon"
->
-
-<Menu className="h-5 w-5"/>
-
-</Button>
-
-</SheetTrigger>
-
-<SheetContent
-side="left"
-className="w-72 p-0 bg-background border-r"
->
-  <SheetHeader className="sr-only">
-
-  <SheetTitle>
-
-    Navigation Menu
-
-  </SheetTitle>
-
-  <SheetDescription>
-
-    Main navigation drawer for AgencyOS AI.
-
-  </SheetDescription>
-
-</SheetHeader>
-
-<div className="h-16 border-b flex items-center px-6">
-
-<div className="h-9 w-9 rounded-xl bg-gradient-to-r from-violet-500 to-blue-500 flex items-center justify-center">
-
-<Bot className="h-5 w-5 text-white"/>
-
-</div>
-
-<span className="ml-3 font-bold text-lg">
-
-AgencyOS AI
-
-</span>
-
-</div>
-
-<nav className="p-4 space-y-2">
-
-{NAV.map(item=>{
-
-const Icon=item.icon
-
-const active=
-
-pathname===item.href ||
-
-pathname.startsWith(item.href)
-
-return(
-
-<Link
-
-key={item.href}
-
-href={item.href}
-
-className={`flex items-center gap-3 rounded-xl px-4 py-3 transition
-
-${active
-
-?"bg-violet-500/10 text-violet-400"
-
-:"hover:bg-muted"
-
-}`}
-
->
-
-<Icon className="h-5 w-5"/>
-
-<span>{item.label}</span>
-
-</Link>
-
-)
-
-})}
-
-</nav>
-
-<div className="absolute bottom-0 left-0 right-0 border-t p-4">
-
-<div className="flex items-center gap-3">
-
-<Avatar>
-
-<AvatarFallback>
-
-{user.name[0]}
-
-</AvatarFallback>
-
-</Avatar>
-
-<div>
-
-<p className="font-medium">
-
-{user.name}
-
-</p>
-
-<p className="text-xs text-muted-foreground">
-
-{user.email}
-
-</p>
-
-</div>
-
-<Button
-
-variant="ghost"
-
-size="icon"
-
-onClick={logout}
-
-className="ml-auto"
-
->
-
-<LogOut className="h-5 w-5"/>
-
-</Button>
-
-</div>
-
-</div>
-
-</SheetContent>
-
-</Sheet>
-
-</div>
-
-<div className="text-sm text-muted-foreground">
-
-Welcome back,
-
-</div>
-
-<div className="font-medium">
-
-{user.name.split(" ")[0]} 👋
-
-</div>
-
-</div>
+      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
+        <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 border-b bg-background/90 px-4 backdrop-blur md:h-16 md:px-8">
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" className="gap-2">
-              <Sparkles className="h-3.5 w-3.5 text-violet-500" />
-              <span className="text-xs">Gemini 2.5 Flash</span>
-            </Button>
+            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+              <SheetTrigger asChild>
+                <button className="grid h-9 w-9 place-items-center rounded-md hover:bg-muted md:hidden" aria-label="Open menu">
+                  <Menu className="h-5 w-5" />
+                </button>
+              </SheetTrigger>
+              <SheetContent side="left" className="flex w-72 flex-col bg-sidebar p-0">
+                <SheetHeader className="sr-only">
+                  <SheetTitle>Navigation</SheetTitle>
+                  <SheetDescription>Main navigation for AgencyOS.</SheetDescription>
+                </SheetHeader>
+                <div className="flex h-14 items-center border-b px-5"><Logo /></div>
+                <Nav pathname={pathname} onNavigate={() => setMobileOpen(false)} />
+                <UserRow user={user} />
+              </SheetContent>
+            </Sheet>
+            <span className="text-sm font-medium md:text-muted-foreground md:font-normal">{current?.label || 'Settings'}</span>
+          </div>
+          <div className="flex items-center gap-1">
             <NotificationCenter />
+            <Link href="/dashboard/settings" aria-label="Settings" className="grid h-9 w-9 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
+              <Settings className="h-4 w-4" />
+            </Link>
           </div>
         </header>
-        <main className="flex-1 p-6 md:p-8 overflow-auto">{children}</main>
-      </div>
-      {/* Mobile Bottom Navigation */}
 
+        <main className="flex-1 overflow-x-hidden px-4 py-6 md:px-8 md:py-8">{children}</main>
+      </div>
+
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Quick navigation">
+        {BOTTOM.map(({ href, label, icon: Icon }) => {
+          const active = isActive(pathname, href)
+          return (
+            <Link key={href} href={href} className={`flex flex-col items-center gap-1 py-2.5 text-[11px] ${active ? 'text-primary' : 'text-muted-foreground'}`}>
+              <Icon className="h-5 w-5" />
+              {label}
+            </Link>
+          )
+        })}
+      </nav>
     </div>
   )
-
 }

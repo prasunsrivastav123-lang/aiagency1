@@ -108,7 +108,7 @@ export default function CampaignTable({
                   <TableCell className="text-right">{c.sent}</TableCell>
                   <TableCell className="text-right">{c.replies}</TableCell>
                   <TableCell className="text-right">
-                    <span className="bg-gradient-to-r from-violet-500 to-blue-500 bg-clip-text font-medium text-transparent">
+                    <span className="bg-primary bg-clip-text font-medium text-transparent">
                       {conversion(c)}%
                     </span>
                   </TableCell>
@@ -212,7 +212,7 @@ export default function CampaignTable({
                       <p className="text-xs text-muted-foreground">Replies</p>
                     </div>
                     <div className="rounded-lg border border-border/50 bg-muted/30 p-3 text-center">
-                      <p className="bg-gradient-to-r from-violet-500 to-blue-500 bg-clip-text text-lg font-semibold text-transparent">
+                      <p className="bg-primary bg-clip-text text-lg font-semibold text-transparent">
                         {conversion(selectedCampaign)}%
                       </p>
                       <p className="text-xs text-muted-foreground">Conv.</p>
@@ -229,7 +229,7 @@ export default function CampaignTable({
                 <TabsContent value="timeline" className="mt-4">
                   <div className="space-y-3 border-l border-border/50 pl-4">
                     <div className="relative">
-                      <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-gradient-to-br from-violet-500 to-blue-500" />
+                      <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-primary" />
                       <p className="text-sm font-medium">Campaign created</p>
                       <p className="flex items-center gap-1 text-xs text-muted-foreground">
                         <Clock className="h-3 w-3" />

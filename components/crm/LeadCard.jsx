@@ -95,7 +95,7 @@ export default function LeadCard({ lead, onOpen, onDragStart, onDragEnd, onToggl
         onClick={() => onOpen?.(lead)}
         className="relative overflow-hidden border-white/10 bg-white/[0.03] backdrop-blur-xl hover:border-violet-500/40 hover:shadow-[0_0_24px_rgba(124,58,237,0.15)] transition-all cursor-grab active:cursor-grabbing"
       >
-        <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-violet-500 via-fuchsia-500 to-blue-500 opacity-70" />
+        <div className="absolute inset-x-0 top-0 h-[2px] bg-primary opacity-70" />
 
         <CardContent className="p-4 space-y-3">
           {/* Header */}

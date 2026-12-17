@@ -97,7 +97,7 @@ export default function BusinessCard({ lead }) {
           size="sm"
           onClick={handleCall}
           disabled={!phone}
-          className="bg-gradient-to-r from-violet-500 to-blue-500 hover:from-violet-400 hover:to-blue-400 text-white rounded-lg h-8 text-xs disabled:opacity-40"
+          className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg h-8 text-xs disabled:opacity-40"
         >
           <Phone className="w-3.5 h-3.5 mr-1.5" /> Call
         </Button>
@@ -105,7 +105,7 @@ export default function BusinessCard({ lead }) {
           size="sm"
           onClick={handleWhatsApp}
           disabled={!phone}
-          className="bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-400 hover:to-green-400 text-white rounded-lg h-8 text-xs disabled:opacity-40"
+          className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg h-8 text-xs disabled:opacity-40"
         >
           <MessageCircle className="w-3.5 h-3.5 mr-1.5" /> WhatsApp
         </Button>

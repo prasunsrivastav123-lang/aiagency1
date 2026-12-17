@@ -56,7 +56,7 @@ export default function FollowupTimeline({ calls = [], leadId, onScheduleNext })
         <button
           onClick={() => onScheduleNext?.()}
           disabled={!leadId}
-          className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3.5 py-2 text-xs font-medium text-white shadow-md shadow-violet-500/20 transition hover:brightness-110 disabled:opacity-40"
+          className="flex items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground shadow-md shadow-violet-500/20 transition hover:brightness-110 disabled:opacity-40"
         >
           <CalendarPlus className="h-3.5 w-3.5" />
           Schedule Next Call

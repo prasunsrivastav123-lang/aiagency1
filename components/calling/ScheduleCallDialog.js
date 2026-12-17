@@ -85,7 +85,7 @@ export default function ScheduleCallDialog({ open, onClose, lead, callId, onSche
           >
             <div className="flex items-center justify-between border-b border-white/10 p-5">
               <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
                   <CalendarClock className="h-4 w-4 text-white" />
                 </div>
                 <div>
@@ -132,7 +132,7 @@ export default function ScheduleCallDialog({ open, onClose, lead, callId, onSche
                       onClick={() => setPriority(p.value)}
                       className={`flex-1 rounded-lg border px-3 py-2 text-xs font-medium transition ${
                         priority === p.value
-                          ? 'border-transparent bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
+                          ? 'border-transparent bg-primary text-primary-foreground'
                           : 'border-white/10 bg-white/[0.03] text-slate-400 hover:text-slate-200'
                       }`}
                     >
@@ -171,7 +171,7 @@ export default function ScheduleCallDialog({ open, onClose, lead, callId, onSche
               <button
                 type="submit"
                 disabled={submitting}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-sm font-medium text-white shadow-lg shadow-violet-500/30 transition hover:brightness-110 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground shadow-lg shadow-violet-500/30 transition hover:brightness-110 disabled:opacity-50"
               >
                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />}
                 {submitting ? 'Scheduling…' : 'Schedule'}

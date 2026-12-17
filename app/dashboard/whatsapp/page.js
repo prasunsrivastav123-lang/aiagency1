@@ -19,12 +19,11 @@ const CreateCampaignDialog = dynamic(() => import('@/components/whatsapp/CreateC
 const CampaignAnalytics = dynamic(() => import('@/components/whatsapp/CampaignAnalytics'), { ssr: false, loading: () => <SkeletonCard /> })
 const MultiStepBuilder = dynamic(() => import('@/components/whatsapp/MultiStepBuilder'), { ssr: false, loading: () => <SkeletonCard /> })
 
-const API = process.env.NEXT_PUBLIC_BASE_URL ? `${process.env.NEXT_PUBLIC_BASE_URL}/api` : '/api'
+import { authHeaders } from '@/lib/api'
 
-function authHeaders() {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
-  return token ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' }
-}
+// Same-origin API (an absolute NEXT_PUBLIC_BASE_URL broke requests whenever
+// the app was opened on a different host/port).
+const API = '/api'
 
 const glass = 'bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl'
 
@@ -58,6 +57,7 @@ const statusStyles = {
 export default function WhatsAppPage() {
   const [stats, setStats] = useState({ connected: false, phoneNumber: null, campaigns: 0, messagesSent: 0, delivered: 0, replies: 0, responseRate: 0 })
   const [campaigns, setCampaigns] = useState([])
+  const [savedLeads, setSavedLeads] = useState([])
   const [showBuilder, setShowBuilder] = useState(false)
   const [selectedCampaign, setSelectedCampaign] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -83,10 +83,22 @@ export default function WhatsAppPage() {
   useEffect(() => {
     async function load() {
       try {
-        const [statsRes, campaignsRes] = await Promise.all([
+        const [statsRes, campaignsRes, leadsRes] = await Promise.all([
           fetch(`${API}/whatsapp/stats`, { headers: authHeaders() }).then(r => r.json()),
           fetch(`${API}/campaigns`, { headers: authHeaders() }).then(r => r.json()),
+          fetch(`${API}/leads`, { headers: authHeaders() }).then(r => r.json()).catch(() => ({})),
         ])
+        setSavedLeads((leadsRes?.leads || []).map((l) => ({
+          id: l.id,
+          business: l.business?.name,
+          owner: l.business?.owner || '',
+          phone: l.business?.whatsapp || l.business?.phone || '',
+          website: l.business?.website || '',
+          hasWebsite: Boolean(l.business?.website),
+          rating: l.business?.rating || 0,
+          category: l.business?.category || '',
+          city: l.business?.city || '',
+        })))
         setStats(statsRes || {})
         setCampaigns(campaignsRes?.campaigns?.filter(c => c.channel === 'whatsapp') || [])
       } catch (e) {
@@ -112,7 +124,7 @@ export default function WhatsAppPage() {
         <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
           <Button
             onClick={() => setShowBuilder(true)}
-            className="bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-400 hover:to-green-400 text-white shadow-lg shadow-emerald-500/20 rounded-xl px-5"
+            className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-emerald-500/20 rounded-xl px-5"
           >
             <Plus className="w-4 h-4 mr-2" />
             New Campaign
@@ -224,7 +236,10 @@ export default function WhatsAppPage() {
               setSelectedCampaign(null)
               clearSelectedLead()
             }}
-            onCreated={(c) => setCampaigns([c, ...campaigns])}
+            onCreated={(c) => setCampaigns((prev) => [c, ...prev])}
+            apiBase={API}
+            authHeaders={authHeaders}
+            leads={savedLeads}
           />
         )}
       </AnimatePresence>
@@ -322,7 +337,7 @@ function CampaignBuilder({ onClose, onCreated }) {
           <Button
             disabled={submitting}
             onClick={handleStart}
-            className="bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-400 hover:to-green-400 text-white rounded-xl"
+            className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl"
           >
             {submitting ? 'Starting…' : 'Start Campaign'}
           </Button>

@@ -167,7 +167,7 @@ function CallingDashboard() {
         className="flex flex-wrap items-center justify-between gap-3"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-600 shadow-lg shadow-violet-500/30">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary shadow-lg shadow-violet-500/30">
             <PhoneCall className="h-5 w-5 text-white" />
           </div>
           <div>
@@ -194,12 +194,12 @@ function CallingDashboard() {
       <LiveCallHeader lead={selectedLead} activeCall={selectedCall} onEnd={handleEndLiveCall} />
 
       <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-5">
-        {/* <CallQueue
+        <CallQueue
           savedLeads={savedLeads}
           calls={callHistory}
           selectedLead={selectedLead}
           onSelectLead={handleSelectLead}
-        /> */}
+        />
 
         <CallCard
           lead={selectedLead}

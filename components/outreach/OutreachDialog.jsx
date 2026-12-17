@@ -21,6 +21,7 @@
  */
 
 import { useState, useEffect, useCallback, memo } from "react";
+import { authHeaders } from "@/lib/api";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Dialog,
@@ -88,7 +89,8 @@ function OutreachDialog({ open, onOpenChange, business, userName }) {
       try {
         const res = await fetch("/api/outreach/generate", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          headers: authHeaders(),
           body: JSON.stringify({
             business,
             tone,

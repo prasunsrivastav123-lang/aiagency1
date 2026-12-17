@@ -1,10 +1,14 @@
+import '@fontsource-variable/bricolage-grotesque/opsz.css'
+import '@fontsource/ibm-plex-sans/400.css'
+import '@fontsource/ibm-plex-sans/500.css'
+import '@fontsource/ibm-plex-sans/600.css'
 import './globals.css'
 import { Providers } from './providers'
 import { Toaster } from '@/components/ui/sonner'
 
 export const metadata = {
-  title: 'AgencyOS AI — Find businesses. Score them. Close them.',
-  description: 'AI-powered SaaS that helps web agencies discover local businesses, score their AI opportunity, and generate instant demo websites.',
+  title: 'AgencyOS',
+  description: 'Find local businesses without a website, send them a demo site, and close the deal.',
 }
 
 export default function RootLayout({ children }) {
@@ -18,4 +22,10 @@ export default function RootLayout({ children }) {
       </body>
     </html>
   )
+}
+
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#0F1724',
 }

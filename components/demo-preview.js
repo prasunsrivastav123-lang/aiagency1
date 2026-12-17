@@ -1,1040 +1,445 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import * as Icons from 'lucide-react'
-import { motion, AnimatePresence, useMotionValue, useSpring, useTransform, useInView } from 'framer-motion'
+// The demo website we send to a prospect. Rendered in two places:
+//   - inside the Lead Finder dialog (mode="agency": shows the toolbar)
+//   - at /demo/[id], the public link the business owner opens (mode="public")
+//
+// Every colour and font comes from the trade template (restaurant, clinic,
+// salon…), so each demo looks like it was made for that kind of business.
+
+import { useEffect, useMemo, useState } from 'react'
+import { Phone, MessageCircle, MapPin, Star, Mail, Clock, Check, Link2, ExternalLink, Loader2, Menu, X, Send, Sparkles } from 'lucide-react'
+import { TEMPLATE_ICONS } from '@/lib/demoTemplates/icons'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent } from '@/components/ui/card'
 import { api } from '@/lib/api'
-import {
-  Rocket,
-  Loader2,
-  Star,
-  ExternalLink,
-  Phone,
-  Mail,
-  MapPin,
-  Check,
-  Menu,
-  X,
-  ArrowDown,
-  MessageCircle,
-  Globe,
-  Send,
-  Quote,
-  Sparkles,
-  ShieldCheck,
-  Camera,
-  ChevronDown,
-  Clock,
-  BadgeCheck,
-} from "lucide-react";
 
-function Icon({ name, className }) {
-  const C = Icons[name] || Icons.Sparkles
-  return <C className={className} />
+
+/* ---------------- helpers ---------------- */
+function DynIcon({ name, className }) {
+  const C = (name && TEMPLATE_ICONS[name]) || Sparkles
+  return <C className={className} aria-hidden />
 }
 
-const NAV_LINKS = [
-  { label: 'Home', id: 'home' },
-  { label: 'About', id: 'about' },
-  { label: 'Services', id: 'services' },
-  { label: 'Gallery', id: 'gallery' },
-  { label: 'Testimonials', id: 'testimonials' },
-  { label: 'FAQ', id: 'faq' },
-  { label: 'Contact', id: 'contact' },
-]
+function digits(p = '') { return String(p).replace(/[^\d+]/g, '') }
 
-/* ---------------------------------------------------------------------- */
-/*  Helpers (unchanged behaviour, contact links only — no backend calls)  */
-/* ---------------------------------------------------------------------- */
-function phoneLink(phone = "") {
-  return `tel:${phone}`
+function waNumber(p = '') {
+  let d = String(p).replace(/\D/g, '')
+  if (d.length === 10) d = '91' + d // Indian mobile without country code
+  return d
 }
 
-function whatsappLink(phone = "", name = "", customMessage = "") {
-  const p = phone.replace(/\D/g, "")
-  const text = customMessage || `Hi ${name},\n\nI visited your website and would like to know more.`
-  return `https://wa.me/${p}?text=${encodeURIComponent(text)}`
+function waLink(phone, text) {
+  return `https://wa.me/${waNumber(phone)}?text=${encodeURIComponent(text)}`
 }
 
-function mapLink(address = "") {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+function luminance(hex = '#000000') {
+  const h = hex.replace('#', '')
+  const n = h.length === 3 ? h.split('').map((c) => c + c).join('') : h.padEnd(6, '0')
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(n.slice(i, i + 2), 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
+const onColor = (hex) => (luminance(hex) > 0.4 ? '#14110F' : '#FFFFFF')
 
-function mailLink(email = "", subject = "", body = "") {
-  return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+const PHOTOS = {
+  restaurant: [
+    'https://images.pexels.com/photos/31071253/pexels-photo-31071253.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/262978/pexels-photo-262978.jpeg?auto=compress&cs=tinysrgb&w=800',
+    'https://images.pexels.com/photos/1058277/pexels-photo-1058277.jpeg?auto=compress&cs=tinysrgb&w=800',
+    'https://images.pexels.com/photos/1435904/pexels-photo-1435904.jpeg?auto=compress&cs=tinysrgb&w=800',
+  ],
+  cafe: [
+    'https://images.pexels.com/photos/1058277/pexels-photo-1058277.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/302899/pexels-photo-302899.jpeg?auto=compress&cs=tinysrgb&w=800',
+    'https://images.pexels.com/photos/312418/pexels-photo-312418.jpeg?auto=compress&cs=tinysrgb&w=800',
+    'https://images.pexels.com/photos/1002740/pexels-photo-1002740.jpeg?auto=compress&cs=tinysrgb&w=800',
+  ],
+  salon: [
+    'https://images.pexels.com/photos/3993320/pexels-photo-3993320.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/3993449/pexels-photo-3993449.jpeg?auto=compress&cs=tinysrgb&w=800',
+    'https://images.pexels.com/photos/3785147/pexels-photo-3785147.jpeg?auto=compress&cs=tinysrgb&w=800',
+    'https://images.pexels.com/photos/3065171/pexels-photo-3065171.jpeg?auto=compress&cs=tinysrgb&w=800',
+  ],
 }
+PHOTOS.spa = PHOTOS.salon
+PHOTOS.bakery = PHOTOS.cafe
+PHOTOS.sweetshop = PHOTOS.cafe
+PHOTOS.hotel = PHOTOS.restaurant
 
-/* ---------------------------------------------------------------------- */
-/*  Category-aware imagery — hero shot + a small curated gallery set      */
-/* ---------------------------------------------------------------------- */
-function getCategoryImages(category) {
-  const sets = {
-    restaurant: {
-      hero: "https://images.pexels.com/photos/31071253/pexels-photo-31071253.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=800&w=1100",
-      gallery: [
-        "https://images.pexels.com/photos/31071253/pexels-photo-31071253.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/262978/pexels-photo-262978.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/1058277/pexels-photo-1058277.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/1435904/pexels-photo-1435904.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/1092730/pexels-photo-1092730.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/1279330/pexels-photo-1279330.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-      ],
-    },
-    cafe: {
-      hero: "https://images.pexels.com/photos/1058277/pexels-photo-1058277.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=800&w=1100",
-      gallery: [
-        "https://images.pexels.com/photos/1058277/pexels-photo-1058277.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/302899/pexels-photo-302899.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/312418/pexels-photo-312418.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/1002740/pexels-photo-1002740.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/1187078/pexels-photo-1187078.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/226102/pexels-photo-226102.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-      ],
-    },
-    salon: {
-      hero: "https://images.pexels.com/photos/3993320/pexels-photo-3993320.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=800&w=1100",
-      gallery: [
-        "https://images.pexels.com/photos/3993320/pexels-photo-3993320.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/3993449/pexels-photo-3993449.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/3785147/pexels-photo-3785147.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/3065171/pexels-photo-3065171.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/3993456/pexels-photo-3993456.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/2113855/pexels-photo-2113855.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-      ],
-    },
-    default: {
-      hero: "https://images.pexels.com/photos/577210/pexels-photo-577210.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=800&w=1100",
-      gallery: [
-        "https://images.pexels.com/photos/577210/pexels-photo-577210.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/3183150/pexels-photo-3183150.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/380769/pexels-photo-380769.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/416405/pexels-photo-416405.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/3184291/pexels-photo-3184291.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-        "https://images.pexels.com/photos/1181244/pexels-photo-1181244.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=700&w=900",
-      ],
-    },
-  }
-  return sets[category] || sets.default
-}
-
-/* ---------------------------------------------------------------------- */
-/*  Animated counter — counts up once when scrolled into view             */
-/* ---------------------------------------------------------------------- */
-function AnimatedCounter({ value, decimals = 0, suffix = "", duration = 1.6 }) {
-  const ref = useRef(null)
-  const inView = useInView(ref, { once: true, margin: "-80px" })
-  const [display, setDisplay] = useState(0)
-
+function useTemplateFonts(display, body) {
   useEffect(() => {
-    if (!inView) return
-    const start = performance.now()
-    let raf
-    const tick = (now) => {
-      const progress = Math.min((now - start) / (duration * 1000), 1)
-      const eased = 1 - Math.pow(1 - progress, 3)
-      setDisplay(eased * value)
-      if (progress < 1) raf = requestAnimationFrame(tick)
-      else setDisplay(value)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [inView, value, duration])
-
-  return (
-    <span ref={ref}>
-      {display.toFixed(decimals)}
-      {suffix}
-    </span>
-  )
+    const fams = [...new Set([display, body].filter(Boolean))]
+    if (!fams.length) return
+    const id = 'demo-fonts-' + fams.join('-').replace(/\s+/g, '')
+    if (document.getElementById(id)) return
+    const link = document.createElement('link')
+    link.id = id
+    link.rel = 'stylesheet'
+    link.href = `https://fonts.googleapis.com/css2?${fams.map((f) => `family=${encodeURIComponent(f)}:wght@400;500;600;700`).join('&')}&display=swap`
+    document.head.appendChild(link)
+  }, [display, body])
 }
 
-/* ---------------------------------------------------------------------- */
-/*  Ambient particles — deterministic (no hydration mismatch)             */
-/* ---------------------------------------------------------------------- */
-function Particles({ primary, accent, count = 16 }) {
-  const particles = useMemo(() => {
-    return Array.from({ length: count }).map((_, i) => {
-      const seed = i * 137.5
-      return {
-        left: ((Math.sin(seed) + 1) / 2) * 100,
-        top: ((Math.cos(seed * 1.3) + 1) / 2) * 100,
-        size: 4 + (i % 5) * 2,
-        delay: (i % 8) * 0.4,
-        duration: 6 + (i % 5),
-        color: i % 2 === 0 ? primary : accent,
-      }
-    })
-  }, [count, primary, accent])
+/* ---------------- agency toolbar ---------------- */
+function Toolbar({ business, demoId }) {
+  const [publishing, setPublishing] = useState(false)
+  const [url, setUrl] = useState(null)
+  const shareUrl = url || (demoId && typeof window !== 'undefined' ? `${window.location.origin}/demo/${demoId}` : null)
 
-  return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none">
-      {particles.map((p, i) => (
-        <motion.span
-          key={i}
-          className="absolute rounded-full"
-          style={{
-            left: `${p.left}%`,
-            top: `${p.top}%`,
-            width: p.size,
-            height: p.size,
-            background: p.color,
-            opacity: 0.35,
-          }}
-          animate={{ y: [0, -24, 0], opacity: [0.15, 0.55, 0.15] }}
-          transition={{ duration: p.duration, delay: p.delay, repeat: Infinity, ease: "easeInOut" }}
-        />
-      ))}
-    </div>
-  )
-}
-
-/* ---------------------------------------------------------------------- */
-/*  PHASE 1 — Premium glass navbar (+ scroll progress polish)             */
-/* ---------------------------------------------------------------------- */
-function Navbar({ business, demo, deploying, deployment, onDeploy }) {
-  const [scrolled, setScrolled] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const [active, setActive] = useState('home')
-  const [open, setOpen] = useState(false)
-
-  const primary = demo.brand?.primaryColor || '#7C3AED'
-  const accent = demo.brand?.accentColor || '#3B82F6'
-
-  useEffect(() => {
-    const onScroll = () => {
-      setScrolled(window.scrollY > 24)
-      const h = document.documentElement
-      const scrollable = h.scrollHeight - h.clientHeight
-      setProgress(scrollable > 0 ? (window.scrollY / scrollable) * 100 : 0)
-    }
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) setActive(entry.target.id)
-        })
-      },
-      { rootMargin: '-45% 0px -45% 0px', threshold: 0 }
-    )
-    NAV_LINKS.forEach(({ id }) => {
-      const el = document.getElementById(id)
-      if (el) observer.observe(el)
-    })
-    return () => observer.disconnect()
-  }, [])
-
-  const scrollTo = useCallback((id) => {
-    const el = document.getElementById(id)
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    setOpen(false)
-  }, [])
-
-  return (
-    <motion.header
-      initial={{ y: -80, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-      className="sticky top-0 z-30 transition-all duration-300"
-      style={{
-        background: scrolled ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.4)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
-        borderBottom: scrolled ? '1px solid rgba(15,23,42,0.08)' : '1px solid transparent',
-        boxShadow: scrolled ? '0 8px 30px -12px rgba(15,23,42,0.15)' : 'none',
-      }}
-    >
-      {/* scroll progress hairline */}
-      <div className="absolute left-0 right-0 top-0 h-[2px] bg-transparent">
-        <div
-          className="h-full transition-[width] duration-150"
-          style={{ width: `${progress}%`, background: `linear-gradient(90deg, ${primary}, ${accent})` }}
-        />
-      </div>
-
-      <div className="max-w-6xl mx-auto px-6 py-3.5 flex items-center justify-between gap-4">
-        {/* Logo */}
-        <button onClick={() => scrollTo('home')} className="flex items-center gap-2.5 shrink-0">
-          <motion.span
-            whileHover={{ rotate: -6, scale: 1.05 }}
-            className="h-9 w-9 rounded-xl grid place-items-center text-white font-bold text-sm shadow-md"
-            style={{ background: `linear-gradient(135deg, ${primary}, ${accent})` }}
-          >
-            {business?.name?.[0]?.toUpperCase() || 'A'}
-          </motion.span>
-          <span className="font-semibold text-slate-900 hidden sm:inline">{business?.name}</span>
-        </button>
-
-        {/* Desktop nav links */}
-        <nav className="hidden md:flex items-center gap-1">
-          {NAV_LINKS.map(({ label, id }) => {
-            const isActive = active === id
-            return (
-              <button
-                key={id}
-                onClick={() => scrollTo(id)}
-                className="relative px-3.5 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors"
-              >
-                <span style={{ color: isActive ? primary : undefined }}>{label}</span>
-                {isActive && (
-                  <motion.span
-                    layoutId="navbar-underline"
-                    className="absolute left-3.5 right-3.5 -bottom-0.5 h-[2px] rounded-full"
-                    style={{ background: `linear-gradient(90deg, ${primary}, ${accent})` }}
-                    transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                  />
-                )}
-              </button>
-            )
-          })}
-        </nav>
-
-        {/* Right side: deploy status + deploy button + CTA + hamburger */}
-        <div className="flex items-center gap-2">
-          {deployment && (
-            <a
-              href={deployment.liveUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="hidden lg:flex text-xs text-slate-500 hover:text-slate-900 items-center gap-1"
-            >
-              <ExternalLink className="h-3 w-3" /> {deployment.liveUrl}
-            </a>
-          )}
-
-          <Button
-            size="sm"
-            onClick={onDeploy}
-            disabled={deploying || !!deployment}
-            style={{ background: `linear-gradient(135deg, ${primary}, ${accent})`, color: 'white' }}
-            className="border-0 hidden sm:inline-flex"
-          >
-            {deploying ? (
-              <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
-            ) : deployment ? (
-              <Check className="h-3.5 w-3.5 mr-1" />
-            ) : (
-              <Rocket className="h-3.5 w-3.5 mr-1" />
-            )}
-            {deployment ? 'Deployed (mock)' : 'Deploy to Vercel'}
-          </Button>
-
-          <Button size="sm" variant="outline" onClick={() => scrollTo('contact')} className="hidden md:inline-flex">
-            {demo.hero?.ctaPrimary || 'Contact Us'}
-          </Button>
-
-          <button
-            aria-label={open ? 'Close menu' : 'Open menu'}
-            onClick={() => setOpen((o) => !o)}
-            className="md:hidden h-9 w-9 grid place-items-center rounded-lg text-slate-700 hover:bg-slate-100 transition-colors"
-          >
-            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile menu */}
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: 'easeInOut' }}
-            className="md:hidden overflow-hidden border-t bg-white/95 backdrop-blur"
-          >
-            <div className="px-6 py-4 flex flex-col gap-1">
-              {NAV_LINKS.map(({ label, id }) => {
-                const isActive = active === id
-                return (
-                  <button
-                    key={id}
-                    onClick={() => scrollTo(id)}
-                    className="text-left py-2.5 text-sm font-medium text-slate-700"
-                    style={{ color: isActive ? primary : undefined }}
-                  >
-                    {label}
-                  </button>
-                )
-              })}
-
-              <Button
-                size="sm"
-                onClick={onDeploy}
-                disabled={deploying || !!deployment}
-                style={{ background: `linear-gradient(135deg, ${primary}, ${accent})`, color: 'white' }}
-                className="border-0 mt-3"
-              >
-                {deploying ? (
-                  <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
-                ) : deployment ? (
-                  <Check className="h-3.5 w-3.5 mr-1" />
-                ) : (
-                  <Rocket className="h-3.5 w-3.5 mr-1" />
-                )}
-                {deployment ? 'Deployed (mock)' : 'Deploy to Vercel'}
-              </Button>
-
-              <Button size="sm" variant="outline" onClick={() => scrollTo('contact')} className="mt-2">
-                {demo.hero?.ctaPrimary || 'Contact Us'}
-              </Button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.header>
-  )
-}
-
-/* ---------------------------------------------------------------------- */
-/*  Hero visual — mouse parallax tilt + floating glass cards              */
-/* ---------------------------------------------------------------------- */
-function HeroVisual({ business, demo, primary, accent, heroImg }) {
-  const mvX = useMotionValue(0)
-  const mvY = useMotionValue(0)
-  const rotateX = useSpring(useTransform(mvY, [-50, 50], [7, -7]), { stiffness: 150, damping: 20 })
-  const rotateY = useSpring(useTransform(mvX, [-50, 50], [-7, 7]), { stiffness: 150, damping: 20 })
-  const imgRef = useRef(null)
-  const [imgOk, setImgOk] = useState(true)
-
-  const topTestimonial = demo.testimonials?.[0]
-
-  function handleMouseMove(e) {
-    const rect = imgRef.current?.getBoundingClientRect()
-    if (!rect) return
-    const relX = ((e.clientX - rect.left) / rect.width - 0.5) * 100
-    const relY = ((e.clientY - rect.top) / rect.height - 0.5) * 100
-    mvX.set(relX)
-    mvY.set(relY)
-  }
-
-  function handleMouseLeave() {
-    mvX.set(0)
-    mvY.set(0)
-  }
-
-  return (
-    <div className="relative pb-6 pr-4 sm:pb-10 sm:pr-8">
-      <motion.div
-        ref={imgRef}
-        onMouseMove={handleMouseMove}
-        onMouseLeave={handleMouseLeave}
-        style={{ rotateX, rotateY, transformPerspective: 1200 }}
-        className="relative aspect-[4/3] rounded-2xl overflow-hidden shadow-2xl"
-      >
-        <div
-          className="absolute inset-0"
-          style={{ boxShadow: `0 30px 60px -20px ${primary}40`, zIndex: 1, pointerEvents: 'none' }}
-        />
-        {imgOk ? (
-          <motion.img
-            initial={{ scale: 1.15, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 1, ease: 'easeOut' }}
-            src={heroImg}
-            alt={business.name}
-            onError={() => setImgOk(false)}
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <div
-            className="w-full h-full grid place-items-center"
-            style={{ background: `linear-gradient(135deg, ${primary}30, ${accent}30)` }}
-          >
-            <Sparkles className="h-10 w-10" style={{ color: primary }} />
-          </div>
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent" />
-      </motion.div>
-
-      {/* Floating Google reviews badge */}
-      <motion.div
-        initial={{ opacity: 0, y: -10, scale: 0.9 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ delay: 0.8, duration: 0.5 }}
-        className="absolute -top-5 -right-3 sm:-right-6 z-10 bg-white/90 backdrop-blur-md rounded-xl shadow-xl border border-white/60 px-3.5 py-2.5 flex items-center gap-2"
-      >
-        <div className="h-7 w-7 rounded-full grid place-items-center bg-white shadow-sm text-xs font-bold" style={{ color: '#4285F4' }}>
-          G
-        </div>
-        <div className="leading-tight">
-          <div className="flex items-center gap-0.5">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <Star key={i} className="h-3 w-3 fill-amber-400 text-amber-400" />
-            ))}
-          </div>
-          <div className="text-[11px] text-slate-500 font-medium">Google Reviews</div>
-        </div>
-      </motion.div>
-
-      {/* Floating glass review card */}
-      {topTestimonial && (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1, duration: 0.6 }}
-          whileHover={{ y: -4 }}
-          className="hidden sm:block absolute -left-6 -bottom-8 z-10 w-64 bg-white/85 backdrop-blur-md rounded-2xl shadow-2xl border border-white/60 p-4"
-        >
-          <Quote className="h-5 w-5 mb-1.5 opacity-70" style={{ color: primary }} />
-          <p className="text-xs text-slate-700 leading-relaxed line-clamp-3">{topTestimonial.quote}</p>
-          <div className="mt-2 flex items-center gap-2">
-            <div
-              className="h-6 w-6 rounded-full grid place-items-center text-white text-[10px] font-bold"
-              style={{ background: `linear-gradient(135deg, ${primary}, ${accent})` }}
-            >
-              {topTestimonial.name?.[0] || '★'}
-            </div>
-            <div className="text-[11px] font-semibold text-slate-800">{topTestimonial.name}</div>
-          </div>
-        </motion.div>
-      )}
-
-      {/* Floating WhatsApp presence card */}
-      <motion.div
-        initial={{ opacity: 0, x: 20 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ delay: 1.2, duration: 0.6 }}
-        whileHover={{ scale: 1.04 }}
-        onClick={() => window.open(whatsappLink(demo.contact?.phone, business.name), '_blank')}
-        className="hidden lg:flex absolute -right-4 top-6 z-10 items-center gap-2 bg-white/90 backdrop-blur-md rounded-xl shadow-xl border border-white/60 px-3 py-2 cursor-pointer"
-      >
-        <span className="relative flex h-2.5 w-2.5">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-        </span>
-        <MessageCircle className="h-4 w-4 text-emerald-600" />
-        <span className="text-[11px] font-semibold text-slate-700">Usually replies instantly</span>
-      </motion.div>
-    </div>
-  )
-}
-
-export default function DemoPreview({ business, demo, demoId }) {
-  const [deploying, setDeploying] = useState(false)
-  const [deployment, setDeployment] = useState(null)
-  const [faqOpen, setFaqOpen] = useState(0)
-  const [form, setForm] = useState({ name: '', phone: '', message: '' })
-  const [submitted, setSubmitted] = useState(false)
-
-  const primary = demo.brand?.primaryColor || '#7C3AED'
-  const accent = demo.brand?.accentColor || '#3B82F6'
-  const images = getCategoryImages(business.category)
-
-  async function deploy() {
-    setDeploying(true)
-    toast.loading('Publishing to GitHub + Vercel…', { id: 'dep' })
+  async function publish() {
+    if (!demoId) return toast.error('Save this demo first.')
+    setPublishing(true)
     try {
       const res = await api('/deployments', { method: 'POST', body: { business, demoId } })
-      setDeployment(res)
-      toast.success('Building deployment… will be live shortly (mock)', { id: 'dep' })
+      setUrl(res.liveUrl)
+      await navigator.clipboard?.writeText(res.liveUrl).catch(() => {})
+      toast.success('Published — link copied. Paste it into WhatsApp.')
     } catch (e) {
-      toast.error(e.message, { id: 'dep' })
+      toast.error(e.message)
     } finally {
-      setDeploying(false)
+      setPublishing(false)
     }
   }
 
-  function submitContactForm(e) {
+  return (
+    <div className="sticky top-0 z-[60] flex flex-wrap items-center gap-2 border-b border-[#24324A] bg-[#0F1724] px-4 py-2.5 text-[#EAE6DC]">
+      <p className="mr-auto min-w-0 truncate text-sm">
+        Demo site for <span className="font-semibold">{business?.name}</span>
+      </p>
+      {shareUrl && (
+        <a href={shareUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-md border border-[#24324A] px-3 py-1.5 text-xs hover:bg-white/5">
+          <ExternalLink className="h-3.5 w-3.5" /> Open
+        </a>
+      )}
+      {business?.phone && shareUrl && (
+        <a
+          href={waLink(business.whatsapp || business.phone, `Hi! I made a free website demo for ${business.name}. Have a look: ${shareUrl}`)}
+          target="_blank" rel="noreferrer"
+          className="flex items-center gap-1.5 rounded-md border border-[#24324A] px-3 py-1.5 text-xs hover:bg-white/5"
+        >
+          <MessageCircle className="h-3.5 w-3.5" /> Send on WhatsApp
+        </a>
+      )}
+      <button onClick={publish} disabled={publishing} className="flex items-center gap-1.5 rounded-md bg-[#F2A93B] px-3 py-1.5 text-xs font-semibold text-[#1A1206] disabled:opacity-60">
+        {publishing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
+        {url ? 'Copy link again' : 'Publish & copy link'}
+      </button>
+    </div>
+  )
+}
+
+/* ---------------- the site ---------------- */
+export default function DemoPreview({ business = {}, demo = {}, demoId, mode = 'agency' }) {
+  const brand = demo.brand || {}
+  const primary = brand.primaryColor || '#1F4E79'
+  const accent = brand.accentColor || '#E8B24D'
+  const dark = brand.darkColor || '#1A1A1A'
+  const displayFont = brand.fontDisplay || 'Fraunces'
+  const bodyFont = brand.fontBody || 'Inter'
+  useTemplateFonts(displayFont, bodyFont)
+
+  const name = business.name || demo.navbar?.logoText || 'Your Business'
+  const contact = demo.contact || {}
+  const phone = business.phone || (contact.phone && /\d{6,}/.test(contact.phone) ? contact.phone : '')
+  const whatsapp = business.whatsapp || phone
+  const email = business.email || contact.email || ''
+  const address = business.address || contact.address || ''
+  const city = business.city || contact.city || ''
+  const rating = Number(business.rating) > 0 ? Number(business.rating) : null
+  const reviews = Number(business.reviewCount) > 0 ? Number(business.reviewCount) : null
+  const hero = demo.hero || {}
+  const photos = useMemo(() => {
+    const own = [business.heroImage].filter(Boolean)
+    return [...own, ...(PHOTOS[demo.category] || [])]
+  }, [business.heroImage, demo.category])
+  const services = (demo.services || []).slice(0, 6)
+  const features = (demo.features || []).slice(0, 4)
+  const testimonials = (demo.testimonials || []).slice(0, 3)
+  const faq = (demo.faq || []).slice(0, 5)
+
+  const [menu, setMenu] = useState(false)
+  const [broken, setBroken] = useState({})
+  const okPhotos = photos.filter((src) => !broken[src])
+  const markBroken = (src) => () => setBroken((b) => ({ ...b, [src]: true }))
+  const [form, setForm] = useState({ name: '', phone: '', message: '' })
+  const [sent, setSent] = useState(false)
+
+  const greet = `Hi ${name}, I found you on your website and would like to know more.`
+  const onPrimary = onColor(primary)
+  const onAccent = onColor(accent)
+
+  async function submit(e) {
     e.preventDefault()
-    const msg = `Hi ${business.name}, my name is ${form.name || 'there'}.\n\n${form.message || "I'd like to know more."}\n\nYou can reach me at: ${form.phone}`
-    window.open(whatsappLink(demo.contact?.phone, business.name, msg), '_blank')
-    setSubmitted(true)
-    setTimeout(() => setSubmitted(false), 4000)
+    try {
+      await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ businessId: business.id || name, demoId, ...form }),
+      })
+    } catch {}
+    setSent(true)
+    if (whatsapp) {
+      window.open(waLink(whatsapp, `Hi ${name}, I'm ${form.name}. ${form.message || "I'd like to know more."} My number: ${form.phone}`), '_blank')
+    }
   }
 
-  const stats = [
-    { value: 4.9, decimals: 1, suffix: '★', label: 'Customer Rating' },
-    { value: 500, decimals: 0, suffix: '+', label: 'Happy Clients' },
-    { value: 24, decimals: 0, suffix: '/7', label: 'Support' },
-  ]
+  const links = [['About', 'about'], ['Services', 'services'], ['Reviews', 'reviews'], ['Contact', 'contact']]
 
   return (
-    <div className="bg-white text-slate-900" style={{ ['--brand']: primary, ['--accent']: accent }}>
+    <div
+      className="demo-site min-h-full bg-white"
+      style={{ fontFamily: `'${bodyFont}', system-ui, sans-serif`, color: dark, '--p': primary, '--a': accent, '--d': dark }}
+    >
       <style>{`
-        @keyframes qbGradientMove {
-          0% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
-          100% { background-position: 0% 50%; }
-        }
-        .qb-gradient-heading {
-          background-size: 200% auto;
-          animation: qbGradientMove 6s ease-in-out infinite;
-          -webkit-background-clip: text;
-          background-clip: text;
-          -webkit-text-fill-color: transparent;
-        }
+        .demo-site h1, .demo-site h2, .demo-site h3, .demo-site .dsp { font-family: '${displayFont}', Georgia, serif; letter-spacing: -0.015em; }
+        .demo-site a:focus-visible, .demo-site button:focus-visible, .demo-site input:focus-visible, .demo-site textarea:focus-visible { outline: 2px solid ${accent}; outline-offset: 2px; }
+        .demo-site .tint { background: color-mix(in srgb, ${primary} 6%, white); }
+        .demo-site .line { border-color: color-mix(in srgb, ${dark} 12%, transparent); }
+        .demo-site .soft { color: color-mix(in srgb, ${dark} 68%, white); }
       `}</style>
 
-      {/* PHASE 1: premium glass navbar replaces the old plain deploy bar */}
-      <Navbar business={business} demo={demo} deploying={deploying} deployment={deployment} onDeploy={deploy} />
+      {mode === 'agency' && <Toolbar business={business} demoId={demoId} />}
+
+      {/* NAV */}
+      <header className="sticky top-0 z-50 border-b line bg-white/95 backdrop-blur" style={mode === 'agency' ? { top: 49 } : undefined}>
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
+          <a href="#top" className="dsp truncate text-xl font-bold" style={{ color: primary }}>{name}</a>
+          <nav className="hidden items-center gap-7 text-sm md:flex">
+            {links.map(([l, id]) => <a key={id} href={`#${id}`} className="soft hover:opacity-100">{l}</a>)}
+          </nav>
+          <div className="flex items-center gap-2">
+            {phone && (
+              <a href={`tel:${digits(phone)}`} className="hidden items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold sm:flex" style={{ background: primary, color: onPrimary }}>
+                <Phone className="h-4 w-4" /> Call now
+              </a>
+            )}
+            <button onClick={() => setMenu((m) => !m)} className="grid h-10 w-10 place-items-center rounded-full md:hidden" aria-label="Menu">
+              {menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
+        </div>
+        {menu && (
+          <nav className="border-t line px-5 py-3 md:hidden">
+            {links.map(([l, id]) => <a key={id} href={`#${id}`} onClick={() => setMenu(false)} className="block py-2.5 text-base">{l}</a>)}
+          </nav>
+        )}
+      </header>
 
       {/* HERO */}
-      <section id="home" className="relative overflow-hidden">
-        <div className="absolute inset-0" style={{ background: `radial-gradient(1200px 400px at 10% 10%, ${primary}30, transparent), radial-gradient(1000px 400px at 90% 90%, ${accent}30, transparent)` }} />
-        <div
-          className="absolute h-72 w-72 rounded-full blur-3xl opacity-30 animate-pulse"
-          style={{ background: primary, top: -80, left: -80 }}
-        />
-        <div
-          className="absolute h-80 w-80 rounded-full blur-3xl opacity-20 animate-pulse"
-          style={{ background: accent, right: -120, bottom: -120, animationDelay: '1s' }}
-        />
-        <Particles primary={primary} accent={accent} />
-
-        <div className="relative max-w-6xl mx-auto px-6 py-24 grid md:grid-cols-2 gap-10 items-center">
+      <section id="top" className="relative overflow-hidden">
+        <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-14 md:grid-cols-[1.1fr_1fr] md:py-20">
           <div>
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
-              <Badge className="mb-4 border-0" style={{ background: `${primary}20`, color: primary }}>
-                <Sparkles className="h-3 w-3 mr-1 inline" />
-                {demo.brand?.tagline}
-              </Badge>
-            </motion.div>
-
-            <motion.h1
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.1 }}
-              className="text-4xl md:text-5xl font-bold tracking-tight leading-tight qb-gradient-heading"
-              style={{ backgroundImage: `linear-gradient(90deg, #0f172a, ${primary}, ${accent}, #0f172a)` }}
-            >
-              {demo.hero?.headline}
-            </motion.h1>
-
-            <motion.p
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.2 }}
-              className="mt-4 text-lg text-slate-600"
-            >
-              {demo.hero?.subheadline}
-            </motion.p>
-
-            <motion.div
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.3 }}
-              className="mt-10 flex flex-wrap gap-4"
-            >
-              <motion.div whileHover={{ scale: 1.05, y: -3 }} whileTap={{ scale: 0.97 }}>
-                <Button
-                  size="lg"
-                  style={{ background: primary, color: 'white' }}
-                  className="shadow-lg"
-                  onClick={() => window.open(whatsappLink(demo.contact?.phone, business.name), '_blank')}
-                >
-                  <MessageCircle className="mr-2 h-5 w-5" />
-                  WhatsApp
-                </Button>
-              </motion.div>
-
-              <motion.div whileHover={{ scale: 1.05, y: -3 }} whileTap={{ scale: 0.97 }}>
-                <Button
-                  size="lg"
-                  variant="outline"
-                  onClick={() => { window.location.href = phoneLink(demo.contact?.phone) }}
-                >
-                  <Phone className="mr-2 h-5 w-5" />
-                  Call
-                </Button>
-              </motion.div>
-
-              <motion.div whileHover={{ scale: 1.05, y: -3 }} whileTap={{ scale: 0.97 }}>
-                <Button
-                  size="lg"
-                  variant="outline"
-                  onClick={() => window.open(mapLink(demo.contact?.address || business.name), '_blank')}
-                >
-                  <MapPin className="mr-2 h-5 w-5" />
-                  Location
-                </Button>
-              </motion.div>
-
-              {demo.contact?.website && (
-                <motion.div whileHover={{ scale: 1.05, y: -3 }} whileTap={{ scale: 0.97 }}>
-                  <Button size="lg" variant="outline" onClick={() => window.open(demo.contact.website, '_blank')}>
-                    <Globe className="mr-2 h-5 w-5" />
-                    Website
-                  </Button>
-                </motion.div>
+            {brand.tagline && <p className="mb-4 text-sm font-medium" style={{ color: primary }}>{brand.tagline}</p>}
+            <h1 className="text-[2.5rem] font-bold leading-[1.04] sm:text-5xl lg:text-6xl">{hero.headline || name}</h1>
+            <p className="soft mt-5 max-w-xl text-lg leading-relaxed">{hero.subheadline}</p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              {whatsapp ? (
+                <a href={waLink(whatsapp, greet)} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-full px-6 py-3.5 font-semibold" style={{ background: primary, color: onPrimary }}>
+                  <MessageCircle className="h-5 w-5" /> {hero.ctaPrimary || 'Message us on WhatsApp'}
+                </a>
+              ) : (
+                <a href="#contact" className="flex items-center justify-center gap-2 rounded-full px-6 py-3.5 font-semibold" style={{ background: primary, color: onPrimary }}>{hero.ctaPrimary || 'Get in touch'}</a>
               )}
-            </motion.div>
-
-            <div className="grid grid-cols-3 gap-8 mt-12">
-              {stats.map((s, i) => (
-                <motion.div
-                  key={i}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: 0.4 + i * 0.1 }}
-                >
-                  <div className="text-4xl font-bold">
-                    <AnimatedCounter value={s.value} decimals={s.decimals} suffix={s.suffix} />
-                  </div>
-                  <div className="text-sm text-slate-500">{s.label}</div>
-                </motion.div>
-              ))}
+              <a href="#services" className="flex items-center justify-center rounded-full border-2 px-6 py-3.5 font-semibold" style={{ borderColor: primary, color: primary }}>
+                {hero.ctaSecondary || 'See services'}
+              </a>
             </div>
-
-            <div className="mt-6 flex items-center gap-4 text-sm text-slate-500">
-              <div className="flex items-center gap-1">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
-                ))}
-              </div>
-              <span>Trusted by 500+ happy customers</span>
-            </div>
+            <dl className="mt-10 flex flex-wrap gap-x-8 gap-y-3 text-sm">
+              {rating && (
+                <div className="flex items-center gap-1.5">
+                  <Star className="h-4 w-4" style={{ fill: accent, color: accent }} />
+                  <dt className="sr-only">Rating</dt><dd><b>{rating.toFixed(1)}</b>{reviews && <span className="soft"> from {reviews} Google reviews</span>}</dd>
+                </div>
+              )}
+              {(address || city) && (
+                <div className="flex items-center gap-1.5"><MapPin className="h-4 w-4" style={{ color: primary }} /><dt className="sr-only">Location</dt><dd className="soft max-w-[18rem] truncate">{address || city}</dd></div>
+              )}
+            </dl>
           </div>
 
-          <HeroVisual business={business} demo={demo} primary={primary} accent={accent} heroImg={images.hero} />
+          <div className="relative">
+            {okPhotos[0] ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={okPhotos[0]} onError={markBroken(okPhotos[0])} alt="" className="aspect-[4/5] w-full rounded-[1.75rem] object-cover md:aspect-[4/4.6]" />
+            ) : (
+              <div className="flex aspect-[4/4.2] w-full flex-col justify-end rounded-[1.75rem] p-8" style={{ background: primary, color: onPrimary }}>
+                <p className="dsp text-[5.5rem] font-bold leading-none opacity-90">{name.trim()[0]}</p>
+                <ul className="mt-6 space-y-2 text-sm">
+                  {services.slice(0, 4).map((s) => <li key={s.title} className="flex items-center gap-2"><DynIcon name={s.icon} className="h-4 w-4 opacity-80" />{s.title}</li>)}
+                </ul>
+              </div>
+            )}
+            {phone && (
+              <a href={`tel:${digits(phone)}`} className="absolute -bottom-5 left-5 flex items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-xl">
+                <span className="grid h-10 w-10 place-items-center rounded-full" style={{ background: accent, color: onAccent }}><Phone className="h-4 w-4" /></span>
+                <span><span className="soft block text-xs">Call us</span><span className="font-semibold">{phone}</span></span>
+              </a>
+            )}
+          </div>
         </div>
-
-        <motion.div
-          animate={{ y: [0, 10, 0] }}
-          transition={{ repeat: Infinity, duration: 1.5 }}
-          className="absolute bottom-8 left-1/2 -translate-x-1/2"
-        >
-          <ArrowDown className="h-7 w-7 text-slate-500" />
-        </motion.div>
       </section>
 
       {/* ABOUT */}
-      <section id="about" className="max-w-6xl mx-auto px-6 py-16">
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6 }}
-          className="max-w-2xl"
-        >
-          <div className="text-sm font-semibold uppercase tracking-wider mb-2" style={{ color: primary }}>About us</div>
-          <h2 className="text-3xl font-bold">{demo.about?.title}</h2>
-          <p className="mt-4 text-slate-600 text-lg leading-relaxed">{demo.about?.body}</p>
-        </motion.div>
+      <section id="about" className="tint">
+        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 md:grid-cols-[1fr_1.3fr]">
+          <h2 className="text-3xl font-bold leading-tight md:text-[2.6rem]">{demo.about?.title || `About ${name}`}</h2>
+          <div>
+            <p className="soft text-lg leading-relaxed">{demo.about?.body}</p>
+            {features.length > 0 && (
+              <ul className="mt-8 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                {features.map((f) => (
+                  <li key={f.title} className="flex gap-3">
+                    <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full" style={{ background: primary, color: onPrimary }}><Check className="h-3.5 w-3.5" /></span>
+                    <span><b className="block">{f.title}</b><span className="soft text-sm">{f.description}</span></span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       </section>
 
       {/* SERVICES */}
-      <section id="services" className="max-w-6xl mx-auto px-6 py-16 border-t">
-        <div className="text-center mb-12">
-          <div className="text-sm font-semibold uppercase tracking-wider mb-2" style={{ color: primary }}>What we offer</div>
-          <h2 className="text-3xl font-bold">Services</h2>
-        </div>
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {(demo.services || []).map((s, i) => (
-            <motion.div
-              key={i}
-              initial={{ opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.06 }}
-              whileHover={{ y: -6 }}
-              className="p-6 rounded-2xl border hover:shadow-xl transition-all bg-white"
-            >
-              <motion.div
-                whileHover={{ scale: 1.1, rotate: -4 }}
-                className="h-11 w-11 rounded-xl grid place-items-center mb-4"
-                style={{ background: `${primary}18`, color: primary }}
-              >
-                <Icon name={s.icon} className="h-5 w-5" />
-              </motion.div>
-              <h3 className="font-semibold">{s.title}</h3>
-              <p className="text-sm text-slate-600 mt-2">{s.description}</p>
-            </motion.div>
-          ))}
-        </div>
-      </section>
-
-      {/* FEATURES */}
-      <section className="py-16" style={{ background: `linear-gradient(135deg, ${primary}08, ${accent}08)` }}>
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="grid md:grid-cols-2 gap-2">
-            {(demo.features || []).map((f, i) => (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, x: -10 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.05 }}
-                className="flex gap-4 p-4"
-              >
-                <div className="h-8 w-8 rounded-lg grid place-items-center shrink-0" style={{ background: primary, color: 'white' }}>
-                  <Check className="h-4 w-4" />
-                </div>
-                <div>
-                  <h4 className="font-semibold">{f.title}</h4>
-                  <p className="text-sm text-slate-600 mt-1">{f.description}</p>
-                </div>
-              </motion.div>
+      <section id="services">
+        <div className="mx-auto max-w-6xl px-5 py-20">
+          <h2 className="max-w-lg text-3xl font-bold leading-tight md:text-[2.6rem]">What we offer</h2>
+          <div className={`mt-10 grid gap-px overflow-hidden rounded-3xl border line sm:grid-cols-2 ${services.length % 3 === 0 ? 'lg:grid-cols-3' : ''}`} style={{ background: `color-mix(in srgb, ${dark} 12%, transparent)` }}>
+            {services.map((s) => (
+              <article key={s.title} className="bg-white p-7">
+                <span className="grid h-12 w-12 place-items-center rounded-2xl" style={{ background: `color-mix(in srgb, ${primary} 12%, white)`, color: primary }}>
+                  <DynIcon name={s.icon} className="h-6 w-6" />
+                </span>
+                <h3 className="mt-5 text-xl font-bold">{s.title}</h3>
+                <p className="soft mt-2 text-[15px] leading-relaxed">{s.description}</p>
+              </article>
             ))}
           </div>
         </div>
       </section>
 
-      {/* GALLERY */}
-      <section id="gallery" className="max-w-6xl mx-auto px-6 py-16 border-t">
-        <div className="text-center mb-12">
-          <div className="text-sm font-semibold uppercase tracking-wider mb-2 flex items-center justify-center gap-1.5" style={{ color: primary }}>
-            <Camera className="h-4 w-4" /> A closer look
+      {/* GALLERY (only when we have real photos for this trade) */}
+      {okPhotos.length > 2 && (
+        <section className="mx-auto max-w-6xl px-5 pb-20">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {okPhotos.slice(1, 5).map((src, i) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={src} src={src} onError={markBroken(src)} alt="" loading="lazy" className={`h-48 w-full rounded-2xl object-cover md:h-64 ${i % 2 ? 'md:mt-10' : ''}`} />
+            ))}
           </div>
-          <h2 className="text-3xl font-bold">Gallery</h2>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 auto-rows-[140px] md:auto-rows-[160px]">
-          {images.gallery.map((src, i) => (
-            <GalleryTile key={i} src={src} index={i} primary={primary} />
-          ))}
-        </div>
-      </section>
+        </section>
+      )}
 
-      {/* TESTIMONIALS */}
-      <section id="testimonials" className="max-w-6xl mx-auto px-6 py-16 border-t">
-        <div className="text-center mb-12">
-          <div className="text-sm font-semibold uppercase tracking-wider mb-2" style={{ color: primary }}>Loved by locals</div>
-          <h2 className="text-3xl font-bold">What people say</h2>
-        </div>
-        <div className="grid md:grid-cols-3 gap-6">
-          {(demo.testimonials || []).map((t, i) => (
-            <motion.div
-              key={i}
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.08 }}
-              whileHover={{ y: -5 }}
-              className="relative p-6 rounded-2xl border bg-white shadow-sm hover:shadow-xl transition-all"
-            >
-              <div className="absolute -top-3 left-6 h-6 w-6 rounded-full grid place-items-center text-white" style={{ background: primary }}>
-                <Quote className="h-3 w-3" />
-              </div>
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex gap-1">
-                  {[...Array(t.rating || 5)].map((_, j) => (
-                    <Star key={j} className="h-4 w-4 fill-amber-400 text-amber-400" />
-                  ))}
-                </div>
-                <div className="flex items-center gap-1 text-[10px] text-slate-400 font-medium">
-                  <ShieldCheck className="h-3 w-3" /> Verified
-                </div>
-              </div>
-              <p className="text-slate-700">&ldquo;{t.quote}&rdquo;</p>
-              <div className="mt-4 flex items-center gap-3">
-                <div
-                  className="h-9 w-9 rounded-full grid place-items-center text-white text-sm font-bold"
-                  style={{ background: `linear-gradient(135deg, ${primary}, ${accent})` }}
-                >
-                  {t.name?.[0] || '★'}
-                </div>
-                <div className="text-sm">
-                  <div className="font-semibold">{t.name}</div>
-                  <div className="text-slate-500">{t.role}</div>
-                </div>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      </section>
+      {/* REVIEWS */}
+      {testimonials.length > 0 && (
+        <section id="reviews" style={{ background: dark, color: '#fff' }}>
+          <div className="mx-auto max-w-6xl px-5 py-20">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <h2 className="text-3xl font-bold md:text-[2.6rem]">What customers say</h2>
+              <p className="text-sm opacity-60">Sample reviews — your Google reviews go here.</p>
+            </div>
+            <div className="mt-10 grid gap-5 md:grid-cols-3">
+              {testimonials.map((t, i) => (
+                <figure key={i} className="rounded-3xl p-7" style={{ background: 'rgba(255,255,255,0.06)' }}>
+                  <div className="flex gap-0.5">{Array.from({ length: 5 }).map((_, k) => <Star key={k} className="h-4 w-4" style={{ fill: accent, color: accent }} />)}</div>
+                  <blockquote className="mt-4 text-[17px] leading-relaxed">“{t.quote}”</blockquote>
+                  <figcaption className="mt-5 text-sm"><b>{t.name}</b>{t.role && <span className="opacity-60"> — {t.role}</span>}</figcaption>
+                </figure>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* FAQ */}
-      <section id="faq" className="max-w-3xl mx-auto px-6 py-16 border-t">
-        <h2 className="text-3xl font-bold text-center mb-10">Questions</h2>
-        <div className="space-y-3">
-          {(demo.faq || []).map((f, i) => {
-            const isOpen = faqOpen === i
-            return (
-              <div key={i} className="rounded-xl border overflow-hidden bg-white">
-                <button
-                  onClick={() => setFaqOpen(isOpen ? -1 : i)}
-                  className="w-full text-left px-5 py-4 font-semibold flex items-center justify-between gap-4"
-                >
-                  <span>{f.q}</span>
-                  <motion.span animate={{ rotate: isOpen ? 180 : 0 }} transition={{ duration: 0.25 }}>
-                    <ChevronDown className="h-4 w-4 shrink-0" style={{ color: isOpen ? primary : '#94a3b8' }} />
-                  </motion.span>
-                </button>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.25, ease: 'easeInOut' }}
-                      className="overflow-hidden"
-                    >
-                      <p className="px-5 pb-4 text-slate-600">{f.a}</p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            )
-          })}
-        </div>
-      </section>
+      {faq.length > 0 && (
+        <section className="mx-auto grid max-w-6xl gap-10 px-5 py-20 md:grid-cols-[1fr_1.5fr]">
+          <h2 className="text-3xl font-bold leading-tight md:text-[2.6rem]">Common questions</h2>
+          <div className="divide-y line border-y line">
+            {faq.map((f, i) => (
+              <details key={i} className="group py-5" open={i === 0}>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-lg font-semibold">
+                  {f.q || f.question}
+                  <span className="text-2xl transition group-open:rotate-45" style={{ color: primary }}>+</span>
+                </summary>
+                <p className="soft mt-3 leading-relaxed">{f.a || f.answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* CTA */}
-      <section className="py-20" style={{ background: `linear-gradient(135deg, ${primary}, ${accent})` }}>
-        <div className="max-w-3xl mx-auto px-6 text-center text-white">
-          <h2 className="text-3xl md:text-4xl font-bold">{demo.cta?.headline}</h2>
-          <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.97 }} className="inline-block mt-6">
-            <Button
-              size="lg"
-              className="bg-white text-slate-900 hover:bg-white/90 border-0 shadow-xl"
-              onClick={() => window.open(whatsappLink(demo.contact?.phone, business.name), '_blank')}
-            >
-              {demo.cta?.button}
-            </Button>
-          </motion.div>
+      <section className="px-5">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 rounded-[2rem] px-8 py-12 md:flex-row md:items-center md:px-12" style={{ background: primary, color: onPrimary }}>
+          <div>
+            <h2 className="max-w-xl text-3xl font-bold leading-tight md:text-4xl">{demo.cta?.headline || `Visit ${name} today`}</h2>
+            {demo.cta?.subheadline && <p className="mt-3 max-w-lg opacity-85">{demo.cta.subheadline}</p>}
+          </div>
+          <a href={whatsapp ? waLink(whatsapp, greet) : '#contact'} target={whatsapp ? '_blank' : undefined} rel="noreferrer" className="shrink-0 rounded-full px-7 py-4 font-semibold" style={{ background: accent, color: onAccent }}>
+            {demo.cta?.button || 'Contact us'}
+          </a>
         </div>
       </section>
 
       {/* CONTACT */}
-      <section id="contact" className="max-w-6xl mx-auto px-6 py-16 border-t">
-        <div className="text-center mb-12">
-          <div className="text-sm font-semibold uppercase tracking-wider mb-2" style={{ color: primary }}>Get in touch</div>
-          <h2 className="text-3xl font-bold">Contact us</h2>
+      <section id="contact" className="mx-auto grid max-w-6xl gap-10 px-5 py-20 md:grid-cols-2">
+        <div>
+          <h2 className="text-3xl font-bold md:text-[2.6rem]">Find us</h2>
+          <ul className="mt-8 space-y-5">
+            {address && <li className="flex gap-3"><MapPin className="mt-0.5 h-5 w-5 shrink-0" style={{ color: primary }} /><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} ${address}`)}`} target="_blank" rel="noreferrer" className="hover:underline">{address}</a></li>}
+            {phone && <li className="flex gap-3"><Phone className="mt-0.5 h-5 w-5 shrink-0" style={{ color: primary }} /><a href={`tel:${digits(phone)}`} className="hover:underline">{phone}</a></li>}
+            {email && <li className="flex gap-3"><Mail className="mt-0.5 h-5 w-5 shrink-0" style={{ color: primary }} /><a href={`mailto:${email}`} className="hover:underline">{email}</a></li>}
+            <li className="flex gap-3"><Clock className="mt-0.5 h-5 w-5 shrink-0" style={{ color: primary }} /><span className="soft">Open daily — call to confirm timings</span></li>
+          </ul>
+          {address && (
+            <iframe
+              title={`Map of ${name}`}
+              src={`https://maps.google.com/maps?q=${encodeURIComponent(`${name} ${address}`)}&z=15&output=embed`}
+              className="mt-8 h-56 w-full rounded-2xl border line"
+              loading="lazy"
+            />
+          )}
         </div>
-        <div className="grid md:grid-cols-5 gap-8">
-          {/* Contact form */}
-          <motion.form
-            initial={{ opacity: 0, y: 14 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            onSubmit={submitContactForm}
-            className="md:col-span-3 rounded-2xl border p-6 space-y-4 bg-white shadow-sm"
-          >
-            <div className="grid sm:grid-cols-2 gap-4">
-              <div>
-                <label className="text-xs font-semibold text-slate-500">Your name</label>
-                <input
-                  value={form.name}
-                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                  className="mt-1 w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2"
-                  style={{ ['--tw-ring-color']: `${primary}55` }}
-                  placeholder="Jane Doe"
-                  required
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-500">Phone number</label>
-                <input
-                  value={form.phone}
-                  onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-                  className="mt-1 w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2"
-                  style={{ ['--tw-ring-color']: `${primary}55` }}
-                  placeholder="+91 98765 43210"
-                  required
-                />
-              </div>
+        <form onSubmit={submit} className="tint rounded-3xl p-6 sm:p-8">
+          <h3 className="text-2xl font-bold">Send us a message</h3>
+          <p className="soft mt-1 text-sm">We usually reply within a few hours.</p>
+          {sent ? (
+            <p className="mt-8 flex items-center gap-2 rounded-2xl bg-white p-5 font-medium"><Check className="h-5 w-5" style={{ color: primary }} /> Thanks, {form.name.split(' ')[0] || 'there'} — we’ll be in touch.</p>
+          ) : (
+            <div className="mt-6 space-y-4">
+              {[['name', 'Your name', 'text', 'name'], ['phone', 'Phone number', 'tel', 'tel']].map(([k, label, type, ac]) => (
+                <label key={k} className="block text-sm font-medium">{label}
+                  <input type={type} autoComplete={ac} required value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} className="mt-1.5 w-full rounded-xl border line bg-white px-4 py-3 text-base" />
+                </label>
+              ))}
+              <label className="block text-sm font-medium">How can we help?
+                <textarea rows={3} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="mt-1.5 w-full rounded-xl border line bg-white px-4 py-3 text-base" />
+              </label>
+              <button type="submit" className="flex w-full items-center justify-center gap-2 rounded-full py-3.5 font-semibold" style={{ background: primary, color: onPrimary }}>
+                <Send className="h-4 w-4" /> Send message
+              </button>
             </div>
-            <div>
-              <label className="text-xs font-semibold text-slate-500">Message</label>
-              <textarea
-                value={form.message}
-                onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
-                rows={4}
-                className="mt-1 w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 resize-none"
-                style={{ ['--tw-ring-color']: `${primary}55` }}
-                placeholder="Tell us what you need…"
-              />
-            </div>
-            <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-              <Button type="submit" style={{ background: primary, color: 'white' }} className="w-full sm:w-auto">
-                <Send className="h-4 w-4 mr-2" />
-                Send via WhatsApp
-              </Button>
-            </motion.div>
-            <AnimatePresence>
-              {submitted && (
-                <motion.div
-                  initial={{ opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  className="text-xs font-medium flex items-center gap-1.5"
-                  style={{ color: primary }}
-                >
-                  <BadgeCheck className="h-3.5 w-3.5" /> Opening WhatsApp with your message…
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </motion.form>
-
-          {/* Contact details */}
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ delay: 0.1 }}
-            className="md:col-span-2 rounded-2xl p-6 text-white flex flex-col gap-5"
-            style={{ background: `linear-gradient(160deg, ${primary}, ${accent})` }}
-          >
-            {demo.contact?.address && (
-              <a
-                href={mapLink(demo.contact.address)}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-start gap-3 hover:opacity-90"
-              >
-                <MapPin className="h-4 w-4 mt-0.5 shrink-0" />
-                <span className="text-sm">{demo.contact.address}</span>
-              </a>
-            )}
-            {demo.contact?.phone && (
-              <a href={phoneLink(demo.contact.phone)} className="flex items-start gap-3 hover:opacity-90">
-                <Phone className="h-4 w-4 mt-0.5 shrink-0" />
-                <span className="text-sm">{demo.contact.phone}</span>
-              </a>
-            )}
-            {demo.contact?.email && (
-              <a href={mailLink(demo.contact.email)} className="flex items-start gap-3 hover:opacity-90">
-                <Mail className="h-4 w-4 mt-0.5 shrink-0" />
-                <span className="text-sm">{demo.contact.email}</span>
-              </a>
-            )}
-            <div className="flex items-center gap-2 text-xs pt-2 border-t border-white/30 mt-1">
-              <Clock className="h-3.5 w-3.5" /> Usually responds within the hour
-            </div>
-          </motion.div>
-        </div>
+          )}
+        </form>
       </section>
 
-      <div className="text-center pb-6 text-xs text-slate-400">Generated by AgencyOS AI · Powered by Gemini 2.5 Flash</div>
-    </div>
-  )
-}
-
-/* ---------------------------------------------------------------------- */
-/*  Gallery tile — bento layout, hover zoom, graceful image fallback      */
-/* ---------------------------------------------------------------------- */
-function GalleryTile({ src, index, primary }) {
-  const [ok, setOk] = useState(true)
-  const big = index === 0
-  return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.96 }}
-      whileInView={{ opacity: 1, scale: 1 }}
-      viewport={{ once: true }}
-      transition={{ delay: index * 0.05 }}
-      className={`relative rounded-xl overflow-hidden group ${big ? 'col-span-2 row-span-2' : ''}`}
-    >
-      {ok ? (
-        <img
-          src={src}
-          alt=""
-          onError={() => setOk(false)}
-          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-        />
-      ) : (
-        <div className="w-full h-full grid place-items-center" style={{ background: `${primary}15` }}>
-          <Camera className="h-6 w-6" style={{ color: primary }} />
+      <footer className="border-t line">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-8 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <span className="dsp font-bold" style={{ color: primary }}>{name}</span>
+          <span className="soft">© {new Date().getFullYear()} {name}{city ? `, ${city}` : ''}</span>
         </div>
+      </footer>
+
+      {whatsapp && (
+        <a
+          href={waLink(whatsapp, greet)} target="_blank" rel="noreferrer" aria-label="Chat on WhatsApp"
+          className="fixed bottom-5 right-5 z-50 grid h-14 w-14 place-items-center rounded-full bg-[#25D366] text-white shadow-xl"
+        >
+          <MessageCircle className="h-7 w-7" />
+        </a>
       )}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-    </motion.div>
+    </div>
   )
 }

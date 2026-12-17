@@ -1,3 +1,9 @@
+const marigold = {
+  50: '#FFF8EB', 100: '#FDECC8', 200: '#FAD68D', 300: '#F7BE57', 400: '#F2A93B',
+  500: '#E39220', 600: '#C27414', 700: '#9A5712', 800: '#7A4415', 900: '#643915', 950: '#3A1E07',
+}
+// Older screens used violet/fuchsia/purple/indigo everywhere; they now all
+// resolve to the brand marigold so the whole app shares one accent.
 /** @type {import('tailwindcss').Config} */
 module.exports = {
     darkMode: ["class"],
@@ -17,7 +23,16 @@ module.exports = {
         }
       },
       extend: {
+        fontFamily: {
+          display: ['"Bricolage Grotesque Variable"', '"Bricolage Grotesque"', '"IBM Plex Sans"', 'system-ui', 'sans-serif'],
+          sans: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'],
+        },
         colors: {
+          violet: marigold,
+          fuchsia: marigold,
+          purple: marigold,
+          indigo: marigold,
+          marigold,
           border: 'hsl(var(--border))',
           input: 'hsl(var(--input))',
           ring: 'hsl(var(--ring))',

@@ -144,7 +144,7 @@ export default function PhonePreview({
 
         {/* WhatsApp header */}
         <div className="flex items-center gap-3 bg-[#1f2c33] px-3 py-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-blue-500 text-xs font-semibold text-white">
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
             AI
           </div>
           <div className="flex-1 overflow-hidden">

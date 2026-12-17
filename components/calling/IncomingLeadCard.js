@@ -114,7 +114,7 @@ export default function IncomingLeadCard({ onDetected, onStartCall, onGenerateSc
           <div className="flex items-center gap-2">
             <button
               onClick={() => onStartCall?.(lead)}
-              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-violet-500/30 transition hover:brightness-110"
+              className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-lg shadow-violet-500/30 transition hover:brightness-110"
             >
               <PhoneCall className="h-4 w-4" />
               Start Call

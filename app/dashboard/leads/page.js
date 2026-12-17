@@ -979,7 +979,7 @@ runSearch(text)
          
             </div>
 
-            <Button onClick={() => runSearch()} disabled={loading} className="bg-gradient-to-r from-violet-500 to-blue-500 text-white border-0 shadow-lg shadow-violet-500/20">
+            <Button onClick={() => runSearch()} disabled={loading} className="bg-primary text-primary-foreground border-0 shadow-lg shadow-violet-500/20">
               {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Search className="h-4 w-4 mr-2" />}
               Search
             </Button>

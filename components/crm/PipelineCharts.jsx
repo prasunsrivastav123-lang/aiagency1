@@ -18,7 +18,7 @@ import {
 } from 'recharts'
 import { Card, CardContent } from '@/components/ui/card'
 
-const STAGE_COLORS = ['#6366f1', '#3b82f6', '#8b5cf6', '#f59e0b', '#10b981']
+const STAGE_COLORS = ['#5B6B85', '#7C8CA8', '#C9A25B', '#F2A93B', '#2BB3A3']
 
 // Recharts' default tooltip renders plain black text with no dark-theme
 // styling, so on this background it either looks blank or gets clipped at
@@ -28,7 +28,7 @@ function CustomTooltip({ active, payload, label }) {
   if (!active || !payload || !payload.length) return null
 
   return (
-    <div className="rounded-lg border border-white/10 bg-[#17122a] px-3 py-2 shadow-xl">
+    <div className="rounded-lg border border-white/10 bg-card px-3 py-2 shadow-xl">
       {label && <p className="text-[11px] text-muted-foreground mb-1">{label}</p>}
       {payload.map((entry, i) => (
         <p key={i} className="text-xs font-medium" style={{ color: entry.color || entry.payload?.fill || '#fff' }}>
@@ -93,7 +93,7 @@ export default function PipelineCharts({ leads = [] }) {
           <ResponsiveContainer width="100%" height={180}>
             <PieChart>
               <Pie data={winRate} dataKey="value" innerRadius={45} outerRadius={65} startAngle={90} endAngle={-270}>
-                <Cell fill="#10b981" />
+                <Cell fill="#2BB3A3" />
                 <Cell fill="rgba(255,255,255,0.08)" />
               </Pie>
               <Tooltip content={<CustomTooltip />} wrapperStyle={{ zIndex: 50 }} allowEscapeViewBox={{ x: true, y: true }} />
@@ -109,14 +109,14 @@ export default function PipelineCharts({ leads = [] }) {
             <BarChart data={categoryData} layout="vertical" margin={{ left: 8 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" horizontal={false} />
               <XAxis type="number" hide />
-              <YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 11, fill: '#a1a1aa' }} />
+              <YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
               <Tooltip
                 content={<CustomTooltip />}
                 cursor={{ fill: 'rgba(255,255,255,0.04)' }}
                 wrapperStyle={{ zIndex: 50 }}
                 allowEscapeViewBox={{ x: true, y: true }}
               />
-              <Bar dataKey="value" fill="#8b5cf6" radius={[0, 6, 6, 0]} />
+              <Bar dataKey="value" fill="#F2A93B" radius={[0, 6, 6, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </CardContent>

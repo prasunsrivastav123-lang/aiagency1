@@ -277,7 +277,7 @@ export default function CallCard({
           <button
             onClick={handleStartCall}
             disabled={starting || !lead.phone}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-violet-500/30 transition hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-lg shadow-violet-500/30 transition hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <PhoneCall className="h-4 w-4" />
             {starting ? 'Starting…' : 'Start Call'}
@@ -356,7 +356,7 @@ export default function CallCard({
           <button
             onClick={handleSaveNotes}
             disabled={!activeCall?.id || savingNotes}
-            className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3.5 py-2 text-xs font-medium text-white shadow-md shadow-violet-500/20 transition hover:brightness-110 disabled:opacity-40"
+            className="flex items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground shadow-md shadow-violet-500/20 transition hover:brightness-110 disabled:opacity-40"
           >
             {notesSaved ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
             {savingNotes ? 'Saving…' : notesSaved ? 'Saved' : 'Save Notes'}

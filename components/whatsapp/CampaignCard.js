@@ -68,7 +68,7 @@ export default function CampaignCard({ campaign, onClick, className = "" }) {
               <span className="text-xs font-medium">{campaign.replies}</span>
             </div>
             <div className="flex flex-col items-center gap-1">
-              <span className="bg-gradient-to-r from-violet-500 to-blue-500 bg-clip-text text-xs font-semibold text-transparent">
+              <span className="bg-primary bg-clip-text text-xs font-semibold text-transparent">
                 {conversion(campaign)}%
               </span>
               <span className="text-[10px] text-muted-foreground">conv.</span>

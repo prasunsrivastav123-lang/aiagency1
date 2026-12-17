@@ -90,7 +90,7 @@ export default function CallScript({ lead, script, generating = false, onRegener
     <div className="rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-xl shadow-lg overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 p-5 sm:p-6">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
             <Sparkles className="h-4 w-4 text-white" />
           </div>
           <h3 className="text-sm font-semibold text-white">AI Call Script</h3>

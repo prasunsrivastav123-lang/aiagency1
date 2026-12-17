@@ -50,7 +50,7 @@ export default function FollowUpSuggestions({ onInsert }) {
             className="text-left rounded-xl p-3 border border-white/10 bg-gradient-to-br from-violet-500/10 to-blue-500/10 hover:from-violet-500/20 hover:to-blue-500/20 transition-colors"
           >
             <div className="flex items-center gap-2 mb-1.5">
-              <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-violet-500 to-blue-500 flex items-center justify-center shrink-0">
+              <span className="w-6 h-6 rounded-lg bg-primary flex items-center justify-center shrink-0">
                 <s.icon className="w-3.5 h-3.5 text-white" />
               </span>
               <span className="text-white text-xs font-medium">{s.label}</span>
